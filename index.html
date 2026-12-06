@@ -1156,7 +1156,7 @@ const NODES = [], EDGES = [], CROSS = new Set();
     if (j + 1 < NB) { link(id(i, j, 3), id(i, j + 1, 0), 1); link(id(i, j, 2), id(i, j + 1, 1), 1); }
   }
 }
-const people = [], PEOPLE_N = 28;
+const people = [], PEOPLE_N = 60;
 function spawnPerson(far) {
   const s = randomSpec(), body = buildCharacter(pristine, s), g = new THREE.Group(); g.add(body); scene.add(g);
   const { mixer: mx, actions: acts } = makeMixer(body);
@@ -1167,7 +1167,7 @@ function placePerson(n, far) {
   const ref = player.car ? player.car.p : player.p;
   for (let tries = 0; tries < 40; tries++) {
     const a = Math.floor(Math.random() * NODES.length), d = Math.hypot(NODES[a][0] - ref.x, NODES[a][1] - ref.z);
-    if (tries < 35 && (d > 140 || (far && d < 35))) continue;
+    if (tries < 35 && (d > 85 || (far && (d < 30 || inView(V(NODES[a][0], 1, NODES[a][1])) && d < 60)))) continue;
     const nb = EDGES[a].filter(b => !CROSS.has(a + ',' + b)), b = pickR(nb), t = Math.random();
     n.p.set(NODES[a][0] + (NODES[b][0] - NODES[a][0]) * t, CURB, NODES[a][1] + (NODES[b][1] - NODES[a][1]) * t); n.from = a; n.to = b;
     if (far && inView(n.p) && tries < 35) continue; break;
@@ -1210,8 +1210,11 @@ function peopleUpdate(dt) {
   for (const n of people) {
     if (n.state === 'driving') { n.p.copy(n.car.p); if (n.p.distanceTo(ref) < 45) { n.mx.update(dt); applyFix(n.body); } continue; }
     const dP = n.p.distanceTo(ref), near = dP < 60;
-    if (near || n.state !== 'walk') { n.mx.update(dt); applyFix(n.body); }
-    if (n.state === 'walk') {
+    if (near || n.state !== 'walk') { if (dP > 35 && n.state === 'walk') { n.lodAcc = (n.lodAcc || 0) + dt; if ((n.lodF = !n.lodF)) { n.mx.update(n.lodAcc); applyFix(n.body); n.lodAcc = 0; } } else { n.mx.update(dt + (n.lodAcc || 0)); n.lodAcc = 0; applyFix(n.body); } }
+    if (n.state === 'walk' && !n.pauseT && Math.random() < dt * .012) n.pauseT = 3 + Math.random() * 4;
+    if (n.pauseT > 0) { if (n.state !== 'walk') n.pauseT = 0; else { n.pauseT -= dt; npcPlay(n, 'Idle', .4); if (n.pauseT <= 0) n.pauseT = 0; } }
+    if (n.state === 'walk' && n.pauseT > 0) { }
+    else if (n.state === 'walk') {
       const A = NODES[n.from], B = NODES[n.to], ex = B[0] - A[0], ez = B[1] - A[1], Ln = Math.hypot(ex, ez) || 1, px = -ez / Ln * n.off, pz = ex / Ln * n.off;
       const tx = B[0] + px, tz = B[1] + pz, dx = tx - n.p.x, dz = tz - n.p.z, d = Math.hypot(dx, dz);
       if (d < .5) { const nb = EDGES[n.to].filter(k => k !== n.from); n.from = n.to; n.to = nb.length ? pickR(nb) : n.from; }
@@ -1243,8 +1246,8 @@ function peopleUpdate(dt) {
       else if (n.t <= 0) { if (n.hp > 0) { n.state = 'flee'; n.t = 5; n.fx = player.p.x; n.fz = player.p.z; npcPlay(n, 'Idle', .6); } else if (dP > 25 && !inView(n.p)) respawnPerson(n); else n.t = 2; }
     }
     if (n.state === 'walk' || n.state === 'flee' || n.state === 'fight' || n.state === 'cop' || n.state === 'leave' || n.state === 'gang' || n.state === 'brawl') { pushOut(n.p, .3, 1.75); n.p.y = floorAt(n.p, .3); }
-    if (dP > 160 && n.state !== 'down' && !n.cop && !n.gang) placePerson(n, true);
-    n.g.visible = dP < 260; n.g.position.copy(n.p); n.g.rotation.y = n.yaw; n.g.rotation.x = n.state === 'air' ? n.spin : 0; if (n.state === 'roll' && n.rr) poseRoll(n.g, n.body, n.p, n.yaw, n.rr); if (n.state === 'hands' && near) { n.g.updateMatrixWorld(true); handsUp(n.body); }
+    if (dP > 100 && n.state !== 'down' && !n.cop && !n.gang) placePerson(n, true);
+    n.g.visible = dP < 125; n.g.position.copy(n.p); n.g.rotation.y = n.yaw; n.g.rotation.x = n.state === 'air' ? n.spin : 0; if (n.state === 'roll' && n.rr) poseRoll(n.g, n.body, n.p, n.yaw, n.rr); if (n.state === 'hands' && near) { n.g.updateMatrixWorld(true); handsUp(n.body); }
     n.sh.position.set(n.p.x, n.p.y + .02, n.p.z); n.sh.visible = n.state !== 'down' && dP < 60;
   }
   for (const n of people.slice()) if (n.removeMe) removeCop(n);
