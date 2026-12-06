@@ -103,12 +103,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #stars.flash i.on{animation:sfl .5s steps(2) infinite}@keyframes sfl{50%{color:#00000066}}
 #busted{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse,#00104040,#000820b0);pointer-events:none}#busted[hidden]{display:none}
 #busted b{font:140px/1 'Pirata One',serif;color:#2a5ad8;text-shadow:var(--ol),0 0 30px #000;animation:wz 1.2s ease-out}#busted small{margin-top:8px;font:18px 'Share Tech Mono',monospace;text-shadow:0 2px 0 #000}
+.tintbtn{display:block;margin:14px auto 0;font-size:14px;padding:8px 18px;background:#2a2a2e;box-shadow:0 3px 0 #000}
 </style></head><body>
 <div id="title" class="ov">
   <img src="logo.png" alt="PHYSICK: LAST BREATH">
   <div class="sub">Character test area</div>
   <div id="load">Loading character… 0%</div>
   <button class="btn" id="play" hidden>Click to play</button>
+  <button class="btn tintbtn" id="tintBtn">Yellow tint: On</button>
 </div>
 <div id="qte" hidden><div>PULL THE DRIVER OUT — press <b>E</b> in the red</div><div class="bar"><div id="qzone"></div><div id="qmark"></div></div><div id="qhits"></div></div>
 <div id="tag"><span id="who">Original</span><small id="anim">Idle</small></div>
@@ -118,7 +120,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div><b>Q</b>hold for weapon wheel &nbsp; <b>1-5</b>quick pick</div>
   <div><b>E</b>enter car / carjack / get out &nbsp; <b>E</b>shop at a counter</div>
   <div><b>E</b>pick up / drop a fuel can &nbsp; <b>G</b>flick your lighter on oil</div>
-  <div><b>Mouse</b>look &nbsp; <b>Wheel</b>zoom &nbsp; <b>Tab</b>hide controls</div>
+  <div><b>Mouse</b>look &nbsp; <b>Wheel</b>zoom &nbsp; <b>Y</b>yellow tint on/off &nbsp; <b>Tab</b>hide controls</div>
 </div>
 </div>
 <div id="cross"></div>
@@ -154,9 +156,9 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); si
 scene.fog = new THREE.Fog(0xb8955f, 90, 520);
 {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { dark: { value: 0 } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { dark: { value: 0 }, tint: { value: 1 } },
     vertexShader: 'varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'uniform float dark; varying vec3 vP; void main(){ float h=vP.y; vec3 top=vec3(.36,.5,.62), hor=vec3(.72,.58,.36), bot=vec3(.72,.58,.36); vec3 c=h>0.?mix(hor,top,pow(smoothstep(0.,.6,h),.7)):mix(hor,bot,smoothstep(0.,-.1,h)); vec3 sd=normalize(vec3(-.6,.32,-.7)); float s=max(dot(vP,sd),0.); c+=vec3(1.,.85,.5)*(pow(s,200.)*1.5+pow(s,6.)*.3)*(1.-dark); c=mix(c,vec3(.04,.06,.13)+vec3(.05,.04,.02)*smoothstep(.15,-.05,h),dark*.92); gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}'
+    fragmentShader: 'uniform float dark, tint; varying vec3 vP; void main(){ float h=vP.y; vec3 top=mix(vec3(.34,.52,.74),vec3(.36,.5,.62),tint), hor=mix(vec3(.7,.76,.82),vec3(.72,.58,.36),tint), bot=hor; vec3 c=h>0.?mix(hor,top,pow(smoothstep(0.,.6,h),.7)):mix(hor,bot,smoothstep(0.,-.1,h)); vec3 sd=normalize(vec3(-.6,.32,-.7)); float s=max(dot(vP,sd),0.); c+=vec3(1.,.85,.5)*(pow(s,200.)*1.5+pow(s,6.)*.3)*(1.-dark); c=mix(c,vec3(.04,.06,.13)+vec3(.05,.04,.02)*smoothstep(.15,-.05,h),dark*.92); gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}'
   }));
   sky.name = 'sky'; scene.add(sky);
 }
@@ -2205,6 +2207,13 @@ const SMOKE = []; for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(new TH
 let smokeK = 0; function smokePuff(p) { const s = SMOKE[smokeK++ % SMOKE.length]; s.m.position.copy(p); s.m.scale.setScalar(.6 + Math.random() * .5); s.t = 3; s.m.visible = true; }
 // ---- 11. day into night ----
 const DAY = { hemi: new THREE.Color(0xd8c8a8), night: new THREE.Color(0x4a5a80), fog: new THREE.Color(0xb8955f), fogN: new THREE.Color(0x1a2034) };
+let TINT = true; try { TINT = localStorage.getItem('lb_tint') !== '0'; } catch { }
+function setTint(on) {
+  TINT = on; try { localStorage.setItem('lb_tint', on ? '1' : '0'); } catch { }
+  DAY.hemi.setHex(on ? 0xd8c8a8 : 0xe8eaee); DAY.fog.setHex(on ? 0xb8955f : 0xaab8c4); sun.color.setHex(on ? 0xffe0b0 : 0xfff6ea);
+  gradeMat.uniforms.tint.value = on ? 1 : 0; const sky = scene.getObjectByName('sky'); if (sky && sky.material.uniforms) sky.material.uniforms.tint.value = on ? 1 : 0;
+  dayNight(gameMin); const b = $('tintBtn'); if (b) b.textContent = 'Yellow tint: ' + (on ? 'On' : 'Off');
+}
 function dayNight(min) {
   const h = min / 60, n = h >= 19 ? smooth01((h - 19) / 1.5) : h < 6.5 ? 1 - smooth01((h - 5) / 1.5) : 0;
   hemi.intensity = 1.35 - n * .72; hemi.color.copy(DAY.hemi).lerp(DAY.night, n); sun.intensity = 1.1 * (1 - n * .9);
@@ -2374,6 +2383,7 @@ function beachUpdate(dt) {
 const keys = {}; let yaw = Math.PI * .75 + Math.PI, pitch = -.18, dist = 4, playing = false, locked = false;
 addEventListener('keydown', e => {
   if (!playing) return; keys[e.code] = true; if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
+  if (e.code === 'KeyY') { setTint(!TINT); flashNote('Yellow tint ' + (TINT ? 'on' : 'off'), '#f2efe4'); return; }
   if (e.code === 'Tab') { const open = $('help').style.display !== 'block'; $('help').style.display = open ? 'block' : 'none'; $('helptag').style.display = open ? 'none' : 'block'; }
   if (jack) { if (e.code === 'KeyE' || e.code === 'Space') jackPress(); return; }
   if (shopOpen) { const d = /^Digit([1-6])$/.exec(e.code); if (d) buy(+d[1] - 1); if (e.code === 'KeyE' || e.code === 'Escape') closeShop(); return; }
@@ -2473,15 +2483,16 @@ let rtScene = new THREE.WebGLRenderTarget(2, 2, rtOpt), rtA = new THREE.WebGLRen
 function sizePost() { const pr = renderer.getPixelRatio(), w = Math.floor(innerWidth * pr), h = Math.floor(innerHeight * pr); for (const r of [rtScene, rtA, rtB]) r.setSize(w, h); }
 sizePost();
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), postScene = new THREE.Scene();
-const gradeMat = new THREE.ShaderMaterial({ uniforms: { tCur: { value: null }, tPrev: { value: null }, trail: { value: .3 } }, depthTest: false, depthWrite: false,
+const gradeMat = new THREE.ShaderMaterial({ uniforms: { tCur: { value: null }, tPrev: { value: null }, trail: { value: .3 }, tint: { value: 1 } }, depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `uniform sampler2D tCur, tPrev; uniform float trail; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tCur, tPrev; uniform float trail, tint; varying vec2 vUv;
   void main(){ vec3 c = texture2D(tCur, vUv).rgb;
-    float l = dot(c, vec3(.299,.587,.114)); c = mix(vec3(l), c, .82);            // washed-out colour
-    c *= vec3(1.1, 1.0, .78); c = c * 1.06 + vec3(.02,.015,0.);                 // warm yellow-brown filter
+    float l = dot(c, vec3(.299,.587,.114)); c = mix(vec3(l), c, mix(.95, .82, tint));            // washed-out colour
+    c *= mix(vec3(1.), vec3(1.1, 1.0, .78), tint); c = c * mix(1.03, 1.06, tint) + vec3(.02,.015,0.) * tint;                 // warm yellow-brown filter
     vec2 q = vUv - .5; c *= 1. - dot(q, q) * .7;                               // soft vignette
     c = mix(c, texture2D(tPrev, vUv).rgb, trail);                              // PS2 trails
     gl_FragColor = vec4(c, 1.); }` });
+setTint(TINT); $('tintBtn').onclick = e => { e.stopPropagation(); setTint(!TINT); };
 const copyMat = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
   fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv);\n#include <colorspace_fragment>\n}' });
