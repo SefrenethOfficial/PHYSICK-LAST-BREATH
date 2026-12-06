@@ -289,6 +289,32 @@ function terrainY(x, z) {
 }
 let FLOOR_TERR = false;
 {
+  // very high rocky mountains walling in the east and west of the city, dropping into the sea at the coast
+  const C = new THREE.Color(), base = new THREE.Color('#7a7064'), dark = new THREE.Color('#4e4840'), pale = new THREE.Color('#cfc8bc'), scrub = new THREE.Color('#6a6e46');
+  const sideH = (ax, z) => {
+    const e = ax - 6; if (e < 0) return -4;
+    const peak = 150 + 110 * fbm(ax * .004 + 9, z * .004) + 60 * Math.pow(1 - Math.abs(2 * vnoise(ax * .006 + 3, z * .009) - 1), 3);
+    let h = Math.min(e * 2.4 + 4 * fbm(z * .05, ax * .05), peak) + (1 - Math.abs(2 * vnoise(ax * .03, z * .02) - 1)) * 18 * sstep(10, 60, e) + fbm(ax * .08, z * .08) * 9;
+    const coast = sstep(160, 430, z); h = h * (1 - coast * .92) - coast * 14;
+    return h;
+  };
+  for (const side of [-1, 1]) {
+    const S = 10, a0 = 292 - (HALF + RH), nx = 92, z0 = 460, z1 = -1320, nz = Math.round((z0 - z1) / S) + 1, pos = [], col = [], idx = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const ax = i === 0 ? 0 : 6 + Math.pow(i / (nx - 1), 1.35) * 900, z = z0 - j * S, h = sideH(ax, z);
+      pos.push(side * (HALF + RH + ax), h, z);
+      const sl = Math.abs(sideH(ax + 8, z) - sideH(Math.max(0, ax - 8), z)) / 16 + Math.abs(sideH(ax, z + 8) - sideH(ax, z - 8)) / 16;
+      C.copy(scrub).lerp(base, sstep(.3, .8, sl) * .8 + sstep(30, 80, h) * .6).lerp(dark, sstep(1.2, 2.4, sl) * .55).lerp(pale, sstep(170, 240, h));
+      const n = .88 + thash(i * 5 + (side > 0 ? 1 : 0), j * 11) * .24; col.push(C.r * n, C.g * n, C.b * n);
+    }
+    void a0;
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (side > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const mm = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); mm.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\n float fogFactor = .78 * smoothstep(fogNear, fogFar * 2.4, vFogDepth);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);\n#endif'); };
+    const m = new THREE.Mesh(g, mm); m.matrixAutoUpdate = false; m.frustumCulled = false; scene.add(m);
+  }
+}
+{
   // the playable hills: a fine grid, coloured by slope (rock), height and the dirt of the jump park
   const g = new THREE.BufferGeometry(), pos = [], col = [], uv = [], idx = [], C = new THREE.Color(), grass = new THREE.Color('#77804a'), rock = new THREE.Color('#8a8276'), dirt = new THREE.Color('#9a7448'), dark = new THREE.Color('#5e5a50');
   for (let j = 0; j < TNZ; j++) for (let i = 0; i < TNX; i++) {
@@ -745,14 +771,30 @@ const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLO
   }
   // ---- the beach along the south edge ----
   MATS.sand = L({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#d8c494'; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '120,100,60' : '255,250,230'},.18)`; x.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 1.5); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })() });
-  MATS.frond = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .4, transparent: true, map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'); x.clearRect(0, 0, 64, 256); x.fillStyle = '#3a6a2a'; x.fillRect(30, 0, 4, 256); for (let i = 0; i < 30; i++) { const y = 10 + i * 8, l = 28 * Math.sin((i / 30) * Math.PI) + 4; x.beginPath(); x.moveTo(32, y); x.lineTo(32 - l, y + 10); x.lineTo(32 - l + 3, y + 13); x.closePath(); x.fill(); x.beginPath(); x.moveTo(32, y); x.lineTo(32 + l, y + 10); x.lineTo(32 + l - 3, y + 13); x.closePath(); x.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() });
+  MATS.frond = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .45, map: (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 512; const x = c.getContext('2d'); x.clearRect(0, 0, 128, 512); x.lineCap = 'round';
+    for (let i = 0; i < 34; i++) { const y = 18 + i * 14.5, t = i / 34, l = 58 * Math.sin(Math.min(1, t * 1.15) * Math.PI * .92) + 8; for (const sd of [-1, 1]) { x.strokeStyle = ['#3f7a2c', '#4a8a32', '#356a26'][i % 3]; x.lineWidth = 9 - t * 4; x.beginPath(); x.moveTo(64, y); x.quadraticCurveTo(64 + sd * l * .5, y + 6, 64 + sd * l, y + 26); x.stroke(); } }
+    x.strokeStyle = '#6a7a3a'; x.lineWidth = 6; x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 512); x.stroke(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })() });
+  MATS.coconut = L({ color: 0x5a3e22 });
   MATS.palmBark = L({ map: (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#8a6a44'; x.fillRect(0, 0, 32, 64); x.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 64; i += 8) x.fillRect(0, i, 32, 3); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })() });
   MATS.towel0 = L({ map: solidTex('#d8403a') }); MATS.towel1 = L({ map: solidTex('#3a8ac8') }); MATS.towel2 = L({ map: solidTex('#e8c22a') }); MATS.towel3 = L({ map: solidTex('#5ab85a') });
   MATS.stripe = L({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#f2f2ee' : '#d8302a'; x.fillRect(i * 8, 0, 8, 64); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() });
   MATS.hut0 = L({ map: solidTex('#5ab8c8') }); MATS.hut1 = L({ map: solidTex('#f2c84a') }); MATS.hut2 = L({ map: solidTex('#e87a8a') }); MATS.hut3 = L({ map: solidTex('#8ad87a') });
   MATS.beachSign = signMat('SALTLINE BEACH', '#1d6a8a', '#fff2c8', 1024, 160, 'bold 110px Arial Black, Arial', (x, w, h) => { x.fillStyle = '#f2c84a'; x.beginPath(); x.arc(70, 80, 46, 0, 7); x.fill(); x.beginPath(); x.arc(w - 70, 80, 46, 0, 7); x.fill(); });
   MATS.baitSign = signMat('BAIT & TACKLE', '#2a4a3a', '#f2e6c8', 512, 96, 'bold 58px Arial Black, Arial'); MATS.rock = L({ color: 0x6a665e, flatShading: true });
-  function palm(x, z, y, s = 1) { const lean = (crand() - .5) * .5, la = crand() * 6.28; let px = x, pz = z, py = y; for (let k = 0; k < 7; k++) { const g = new THREE.CylinderGeometry(.16 * s, .2 * s, 1.15 * s, 7); const nx = px + Math.cos(la) * lean * .25 * k * .3, nz = pz + Math.sin(la) * lean * .25 * k * .3; g.translate(nx, py + .55 * s, nz); addGeo('palmBark', g); px = nx; pz = nz; py += 1.05 * s; } for (let k = 0; k < 8; k++) { const a = k / 8 * 6.28 + crand() * .3, f = new THREE.PlaneGeometry(.9 * s, 3.4 * s); f.translate(0, 1.7 * s, 0); f.rotateX(1.15 + crand() * .4); f.rotateY(a); f.translate(px, py, pz); addGeo('frond', f); } addCol({ x0: x - .25, x1: x + .25, z0: z - .25, z1: z + .25, y0: y - .2, y1: y + 7 }); }
+  const beamGeo = (a, b, r0, r1, n) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r1, r0, A.distanceTo(B), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; };
+  function palm(x, z, y, s = 1) {
+    const lean = .25 + crand() * .55, la = crand() * 6.28, H = (6.2 + crand() * 1.6) * s, segs = 8; let px = x, pz = z, py = y;
+    for (let k = 0; k < segs; k++) { const t0 = k / segs, t1 = (k + 1) / segs, off = t => lean * t * t * 1.6 * s, nx = x + Math.cos(la) * off(t1), nz = z + Math.sin(la) * off(t1), ny = y + H * t1;
+      const g = beamGeo([px, py, pz], [nx, ny + .02, nz], (.2 - .06 * t0) * s, (.2 - .06 * t1) * s, 7); addGeo('palmBark', g); px = nx; pz = nz; py = ny; }
+    for (let k = 0; k < 3; k++) { const a = k / 3 * 6.28 + crand(), b = new THREE.SphereGeometry(.13 * s, 6, 5); b.translate(px + Math.cos(a) * .2 * s, py - .25 * s, pz + Math.sin(a) * .2 * s); addGeo('coconut', b); }
+    const n = 11; for (let k = 0; k < n; k++) {
+      const a = k / n * 6.28 + crand() * .35, young = k % 4 === 0, len = (young ? 2.4 : 3.6 + crand() * .8) * s, rise = young ? 1.1 : .55 + crand() * .25, droop = young ? .25 : .9 + crand() * .4, w = .75 * s;
+      const g = new THREE.PlaneGeometry(w, len, 2, 7), p = g.attributes.position;
+      for (let v = 0; v < p.count; v++) { const u = p.getX(v) / w, t = p.getY(v) / len + .5, d = t * len; p.setXYZ(v, u * w * (1 - t * .55), d * rise - d * d / len * droop * 1.6 + Math.abs(u) * -.18 * s * (1 - t), d); }
+      g.computeVertexNormals(); g.rotateY(a); g.translate(px, py - .05 * s, pz); addGeo('frond', g);
+    }
+    addCol({ x0: x - .25, x1: x + .25, z0: z - .25, z1: z + .25, y0: y - .2, y1: y + 7 });
+  }
   function buildBeach() {
     const z0 = BEACH.z0, z1 = BEACH.wall, X = HALF + RH + 20, sy = BEACH.sandY0, k = BEACH.slope;
     // promenade and sea wall
