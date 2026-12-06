@@ -236,7 +236,8 @@ Object.assign(MATS, {
 // ---------- city layout ----------
 const NB = 6, RH = 8, CELL = 88, BLK = CELL - 2 * RH, HALF = NB * CELL / 2, SW = 4.5, CURB = .15, R = RH, E = HALF + 24;
 const rc = i => i * CELL - HALF, bx0 = i => rc(i) + RH, bx1 = i => rc(i + 1) - RH;
-function blockAt(x, z) { const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL); if (i < 0 || j < 0 || i >= NB || j >= NB) return null; const lx = x + HALF - i * CELL, lz = z + HALF - j * CELL; return lx > RH && lx < CELL - RH && lz > RH && lz < CELL - RH ? [i, j] : null; }
+const JMIN = -4, ZMIN = JMIN * CELL - HALF - 48, PITS = [];
+function blockAt(x, z) { const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL); if (i < 0 || j < JMIN || i >= NB || j >= NB) return null; const lx = x + HALF - i * CELL, lz = z + HALF - j * CELL; return lx > RH && lx < CELL - RH && lz > RH && lz < CELL - RH ? [i, j] : null; }
 let cseed = 99; const crand = () => (cseed = (cseed * 16807) % 2147483647) / 2147483647, cpick = a => a[Math.floor(crand() * a.length)];
 const LIGHTS = {}, DUMMY_AT = V();
 const FIRES = [], OILSPOTS = [], LAMPS = [], HYDS = [], VENDSPOTS = [], PIGEON_SPOTS = [], RAYHIT = {};
@@ -245,12 +246,18 @@ const SHORE_Z = BEACH.wall + (BEACH.sandY0 - WATER_Y) / BEACH.slope;
 const SHOP = { counter: V(), clerk: V(), staff: [] }, PLAZA = {}, MARCOS = { counter: V(), door: V() }, FWAY = {};
 const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLOCKTYPE = [];
 {
-  const gD = HALF + 300 + BEACH.wall, g = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + 600, gD).translate(0, gD / 2 - BEACH.wall, 0), M.asphalt); g.rotation.x = -Math.PI / 2; T.asphalt.repeat.set(140, 140); scene.add(g);
+  function buildGround() {
+    const W = HALF * 2 + 600, gD = HALF + 300 + BEACH.wall, zS = BEACH.wall, zN = -(HALF + 300) + JMIN * CELL - 200, sh = new THREE.Shape();
+    sh.moveTo(-W / 2, -zS); sh.lineTo(W / 2, -zS); sh.lineTo(W / 2, -zN); sh.lineTo(-W / 2, -zN); sh.closePath();
+    for (const q of PITS) { const h = new THREE.Path(); h.moveTo(q.x0, -q.z1); h.lineTo(q.x1, -q.z1); h.lineTo(q.x1, -q.z0); h.lineTo(q.x0, -q.z0); h.closePath(); sh.holes.push(h); }
+    const geo = new THREE.ShapeGeometry(sh), p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + W / 2) / W, (p.getY(i) + zS) / gD);
+    geo.rotateX(-Math.PI / 2); const g = new THREE.Mesh(geo, M.asphalt); T.asphalt.repeat.set(140, 140); scene.add(g);
+  }
   // road markings: lane dashes, crossings and stop lines
-  for (let i = 0; i <= NB; i++) for (let j = 0; j < NB; j++) {
+  for (let i = 0; i <= NB; i++) for (let j = JMIN; j < NB; j++) {
     for (let s = rc(j) + RH + 6; s < rc(j + 1) - RH - 5; s += 6) { addGeo('white', flatGeo(rc(i), s + 1.5, .16, 3)); addGeo('white', flatGeo(s + 1.5, rc(i), 3, .16)); }
   }
-  for (let i = 0; i <= NB; i++) for (let j = 0; j <= NB; j++) {
+  for (let i = 0; i <= NB; i++) for (let j = JMIN; j <= NB; j++) {
     const cx = rc(i), cz = rc(j);
     for (const sg of [-1, 1]) {
       for (let k = -3; k <= 3; k++) { addGeo('white', flatGeo(cx + sg * (RH + 2), cz + k * 1.9, 2.6, .9)); addGeo('white', flatGeo(cx + k * 1.9, cz + sg * (RH + 2), .9, 2.6)); }
@@ -705,9 +712,274 @@ const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLO
       PLAZA.pier = [px0, px1, z1, pz1];
     }
   }
+  // ================= CORAL REACH: the north district (palms, pastel deco, neon, canals, swamp) =================
+  const NORTH = [
+    ['swamp', 'swamp', 'swamp', 'condos', 'condos', 'condos'],
+    ['trailers', 'houses', 'houses', 'mall', 'houses', 'condos'],
+    ['canal', 'canal', 'marina', 'canal', 'canal', 'canal'],
+    ['motel', 'hotels', 'hotels', 'club', 'hotels', 'gas'],
+  ];
+  const PITTED = new Set(['swamp', 'canal', 'marina']);
+  const PASTELS = ['#f4b6c2', '#b8e6d0', '#cdb8e6', '#f8cfa0', '#a8d8ea', '#f6e7a1', '#f2f0ea', '#ffc4a8'];
+  PASTELS.forEach((c, k) => { MATS['pas' + k] = L({ map: solidTex(c, 250) }); });
+  const pasKey = () => 'pas' + Math.floor(crand() * PASTELS.length);
+  const basic = c => new THREE.MeshBasicMaterial({ color: c });
+  Object.assign(MATS, {
+    canalWater: new THREE.MeshPhongMaterial({ color: 0x4a9aa8, shininess: 90, specular: 0x9ab8c0, transparent: true, opacity: .86 }),
+    swampWater: new THREE.MeshPhongMaterial({ color: 0x5a6438, shininess: 50, specular: 0x55553a, transparent: true, opacity: .82 }),
+    mud: L({ map: solidTex('#3a3424', 900) }), reed: L({ color: 0x8a9a52, side: THREE.DoubleSide }), moss: L({ map: solidTex('#41552f', 1200) }), marsh: L({ map: solidTex('#5d6c3c', 1500) }),
+    roofTile: L({ map: solidTex('#b8643e', 700) }), flamingo: L({ color: 0xff7aa8 }), hull: L({ color: 0xf2f0ea }), hullBlue: L({ color: 0x1d6a9a }), hullTeal: L({ color: 0x1a9a8a }),
+    pool: new THREE.MeshPhongMaterial({ color: 0x4ad0ea, shininess: 100, specular: 0xffffff }), trailer: L({ map: solidTex('#ece8dc', 300) }), gravel: L({ map: solidTex('#a89c88', 1400) }),
+    lawn: L({ map: solidTex('#6a8a3a', 1500) }), hedge: L({ map: solidTex('#3a5a2a', 1200) }), cypress: L({ color: 0x5a4a3a }),
+    umb0: L({ color: 0xff8aa8 }), umb1: L({ color: 0x5ad0c0 }), umb2: L({ color: 0xffd25a }), gasRed: L({ color: 0xd8401a }),
+    neonPink: basic(0xff4fa8), neonCyan: basic(0x3ae8ff), neonViolet: basic(0xb05aff), neonGreen: basic(0x6aff8a), neonOrange: basic(0xff9a3a),
+    gatorSign: signMat('DANGER: ALLIGATORS', '#f2c21a', '#141414', 1024, 160, 'bold 84px Arial Black, Arial', (x, w, h) => { x.fillStyle = '#141414'; x.fillRect(0, 0, w, 10); x.fillRect(0, h - 10, w, 10); }),
+    acresSign: signMat('SUNSHINE ACRES', '#f2e6c8', '#1d6a9a', 1024, 160, 'bold 100px Georgia, serif', (x, w, h) => { x.fillStyle = '#f2a21a'; x.beginPath(); x.arc(w / 2, h + 40, 120, Math.PI, 0); x.fill(); }),
+    marinaSign: signMat('CORAL MARINA', '#1d6a9a', '#f2f0ea', 1024, 160, 'bold 104px Arial Black, Arial'),
+    motelName: signMat('SUNSET MOTEL', '#f2f0ea', '#e8541a', 1024, 128, 'italic bold 92px Georgia, serif'),
+    gasSign: signMat('SUNSET GAS', '#d8401a', '#fff2c8', 1024, 128, 'bold 88px Arial Black, Arial'),
+    plazaSign: signMat('CORAL PLAZA', '#1a9a8a', '#fff', 1024, 192, 'bold 120px Arial Black, Arial', (x, w, h) => { x.fillStyle = '#ff7aa8'; x.fillRect(0, h - 26, w, 26); }),
+    gasPrice: canvasMat(256, 256, (x, w, h) => { x.fillStyle = '#141414'; x.fillRect(0, 0, w, h); x.font = 'bold 34px Arial'; x.textAlign = 'left'; [['REG', '4.19'], ['PLUS', '4.49'], ['DIESEL', '4.89']].forEach(([a, b], k) => { x.fillStyle = '#fff'; x.fillText(a, 14, 66 + k * 74); x.fillStyle = '#ff3a2a'; x.font = 'bold 54px Courier New, monospace'; x.fillText(b, 118, 70 + k * 74); x.font = 'bold 34px Arial'; }); }),
+  });
+  const neonMat = (txt, col, w = 512, h = 128, font = 'bold 84px Arial Black, Arial', vertical = false, draw) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#140c1c'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = col; x.lineWidth = 5; x.shadowColor = col; x.shadowBlur = 16; x.strokeRect(10, 10, w - 20, h - 20); if (draw) draw(x, w, h);
+    x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const put = (t, px, py) => { x.shadowBlur = 26; x.fillStyle = col; x.fillText(t, px, py); x.shadowBlur = 0; x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText(t, px, py); };
+    if (vertical) { const step = (h - 40) / txt.length; for (let k = 0; k < txt.length; k++) put(txt[k], w / 2, 20 + step * (k + .5)); } else put(txt, w / 2, h / 2 + 4);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t });
+  };
+  MATS.motelNeon = neonMat('MOTEL', '#ff4f6a', 128, 512, 'bold 96px Arial Black, Arial', true); MATS.vacancy = neonMat('VACANCY', '#6aff8a', 512, 128, 'bold 76px Arial Black, Arial');
+  MATS.clubNeon = neonMat('NEON FLAMINGO', '#ff4fa8', 1024, 192, 'italic bold 118px Georgia, serif');
+  MATS.clubBird = neonMat('', '#ff4fa8', 256, 384, 'bold 10px Arial', false, (x, w, h) => { x.strokeStyle = '#ff7ab8'; x.lineWidth = 9; x.shadowBlur = 22; x.beginPath(); x.ellipse(w * .5, h * .55, 60, 38, -.3, 0, 7); x.stroke(); x.beginPath(); x.moveTo(w * .62, h * .48); x.quadraticCurveTo(w * .85, h * .3, w * .62, h * .18); x.quadraticCurveTo(w * .5, h * .1, w * .45, h * .2); x.stroke(); x.beginPath(); x.moveTo(w * .45, h * .66); x.lineTo(w * .45, h * .92); x.moveTo(w * .52, h * .66); x.lineTo(w * .58, h * .8); x.lineTo(w * .5, h * .92); x.stroke(); });
+  MATS.openLate = neonMat('OPEN LATE', '#3ae8ff', 512, 128, 'bold 70px Arial Black, Arial');
+  const HOTELS = [['CORALINE', '#ff4fa8'], ['PALMETTO', '#3ae8ff'], ['SEABREEZE', '#6aff8a'], ['GOLDCOAST', '#ffb43a'], ['VIOLETTA', '#b05aff'], ['THE AZURA', '#3ae8ff'], ['SANDPIPER', '#ff4fa8'], ['RIVIERA', '#ffb43a'], ['MAGNOLIA', '#6aff8a'], ['FLORIAN', '#b05aff'], ['THE BELLAIR', '#ff4f6a'], ['LAGUNA', '#3ae8ff']];
+  HOTELS.forEach(([n, c], k) => { MATS['hn' + k] = neonMat(n, c, 128, 640, 'bold 74px Arial Black, Arial', true); });
+  let hotelN = 0;
+  const STORES = [['PAWN & GOLD', '#141414', '#f2c21a'], ['NAIL SPA', '#ff7aa8', '#fff'], ['LIQUOR', '#1d3a6a', '#fff'], ['CHECKS CASHED', '#1a7a3a', '#fff'], ['TACO LOCO', '#e8541a', '#fff2c8'], ['VAPE CITY', '#6a2a9a', '#3ae8ff']];
+  STORES.forEach(([t, bg, fg], k) => { MATS['store' + k] = signMat(t, bg, fg, 1024, 160, 'bold 96px Arial Black, Arial'); });
+  // ---- pits: canals and swamp water sit below street level ----
+  function pitBlock(X0, X1, Z0, Z1, px0, pz0, px1, pz1, bottom, water, kind) {
+    for (const [a, b, c, d] of [[X0, Z0, X1, pz0], [X0, pz1, X1, Z1], [X0, pz0, px0, pz1], [px1, pz0, X1, pz1]]) if (c - a > .01 && d - b > .01) solid('pave', a, -3, b, c, CURB, d, 3);
+    addGeo(kind === 'swamp' ? 'mud' : 'dark', flatGeo((px0 + px1) / 2, (pz0 + pz1) / 2, px1 - px0, pz1 - pz0, bottom));
+    addGeo(kind === 'swamp' ? 'swampWater' : 'canalWater', flatGeo((px0 + px1) / 2, (pz0 + pz1) / 2, px1 - px0, pz1 - pz0, water));
+    PITS.push({ x0: px0, z0: pz0, x1: px1, z1: pz1, bottom, water, deep: kind !== 'swamp', X0, X1 });
+  }
+  const sidePalms = (X0, X1, Z0, Z1) => { for (const t of [.2, .4, .57, .78]) { palm(X0 + 1, Z0 + BLK * t, CURB, .85 + crand() * .3); palm(X1 - 1, Z0 + BLK * (1 - t), CURB, .85 + crand() * .3); palm(X0 + BLK * (1 - t), Z0 + 1, CURB, .85 + crand() * .3); palm(X0 + BLK * t, Z1 - 1, CURB, .85 + crand() * .3); } };
+  const umbrella = (x, z) => { const p = new THREE.CylinderGeometry(.04, .04, 2.4, 5); p.translate(x, CURB + 1.2, z); addGeo('metal', p); const c = new THREE.ConeGeometry(1.4, .5, 8); c.translate(x, CURB + 2.45, z); addGeo('umb' + Math.floor(crand() * 3), c); const t = new THREE.CylinderGeometry(.45, .45, .06, 10); t.translate(x, CURB + .75, z); addGeo('white', t); addCol({ x0: x - .4, x1: x + .4, z0: z - .4, z1: z + .4, y0: 0, y1: CURB + .8 }); };
+  const flamingo = (x, z, ry) => { for (const dx of [-.04, .04]) addGeo('flamingo', new THREE.CylinderGeometry(.012, .012, .6, 4).translate(x + dx, CURB + .3, z)); const b = new THREE.SphereGeometry(.16, 8, 6); b.scale(1.4, .8, .8); b.rotateY(ry); b.translate(x, CURB + .66, z); addGeo('flamingo', b); const n = new THREE.CylinderGeometry(.025, .03, .38, 5); n.translate(x + Math.cos(ry) * .14, CURB + .9, z - Math.sin(ry) * .14); addGeo('flamingo', n); const h = new THREE.SphereGeometry(.06, 6, 5); h.translate(x + Math.cos(ry) * .18, CURB + 1.08, z - Math.sin(ry) * .18); addGeo('flamingo', h); };
+  const pool = (x0, z0, x1, z1) => { deco('tile', x0 - 1.2, CURB, z0 - 1.2, x1 + 1.2, CURB + .05, z1 + 1.2, 2.4); deco('white', x0 - .3, CURB, z0 - .3, x1 + .3, CURB + .22, z0, 2); deco('white', x0 - .3, CURB, z1, x1 + .3, CURB + .22, z1 + .3, 2); deco('white', x0 - .3, CURB, z0, x0, CURB + .22, z1, 2); deco('white', x1, CURB, z0, x1 + .3, CURB + .22, z1, 2); addGeo('pool', flatGeo((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, CURB + .14)); };
+  const lounger = (x, z, ry) => { const g = new THREE.BoxGeometry(.7, .12, 1.9); g.rotateY(ry); g.translate(x, CURB + .35, z); addGeo('white', g); const b = new THREE.BoxGeometry(.7, .08, .7); b.rotateX(-.8); b.translate(0, .25, -.75); b.rotateY(ry); b.translate(x, CURB + .35, z); addGeo('white', b); };
+  function boat(x, z, ry, len = 7, wid = 2.4, colKey = 'hullBlue', yb) {
+    const sh = new THREE.Shape(); sh.moveTo(-len / 2, -wid / 2); sh.lineTo(len / 2 - 1.8, -wid / 2); sh.lineTo(len / 2, 0); sh.lineTo(len / 2 - 1.8, wid / 2); sh.lineTo(-len / 2, wid / 2); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: .9, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.rotateY(ry); g.translate(x, yb - .35, z); addGeo('hull', g);
+    const st = new THREE.BoxGeometry(len - 1.6, .16, wid + .04); st.translate(-.6, .1, 0); st.rotateY(ry); st.translate(x, yb - .2, z); addGeo(colKey, st);
+    const cab = new THREE.BoxGeometry(1.8, .7, wid * .7); cab.translate(.2, .9, 0); cab.rotateY(ry); cab.translate(x, yb - .35, z); addGeo('hull', cab);
+    const ws = new THREE.PlaneGeometry(wid * .7, .6); ws.rotateX(-.5); ws.rotateY(Math.PI / 2); ws.translate(1.15, 1.1, 0); ws.rotateY(ry); ws.translate(x, yb - .35, z); addGeo('glassP', ws);
+    const c = Math.abs(Math.cos(ry)), hx = (c > .5 ? len : wid) / 2 - .2, hz = (c > .5 ? wid : len) / 2 - .2; addCol({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0: yb - 3, y1: yb + .55 });
+  }
+  function cypress(x, z, yb, s = 1) {
+    const t = new THREE.CylinderGeometry(.22 * s, .75 * s, 9 * s, 7); t.translate(x, yb + 4.5 * s, z); addGeo('cypress', t);
+    for (const [dy, r] of [[5.5, 2.6], [7.4, 2.2], [9, 1.5]]) { const c = new THREE.IcosahedronGeometry(r * s, 0); c.scale(1.2, .35, 1.1); c.rotateY(crand() * 6); c.translate(x + (crand() - .5), yb + dy * s, z + (crand() - .5)); addGeo('moss', c); }
+    for (let k = 0; k < 5; k++) { const a = crand() * 6.28, r = 1 + crand() * 1.4, g = new THREE.PlaneGeometry(.35, 1.6 + crand()); g.rotateY(a); g.translate(x + Math.cos(a) * r, yb + 4.6 * s, z + Math.sin(a) * r); addGeo('reed', g); }
+    addCol({ x0: x - .5 * s, x1: x + .5 * s, z0: z - .5 * s, z1: z + .5 * s, y0: yb - 1, y1: yb + 9 * s });
+  }
+  const reeds = (x, z, y) => { for (let k = 0; k < 6; k++) { const h = 1 + crand() * 1.1, g = new THREE.ConeGeometry(.05, h, 3); g.translate(x + (crand() - .5) * 1.1, y + h / 2, z + (crand() - .5) * 1.1); addGeo('reed', g); } };
+  // a pastel art-deco hotel: eyebrow ledges, a rounded corner, a neon fin
+  function hotel(x0, z0, x1, z1, H, s) {
+    const k = pasKey(), fz = s > 0 ? z1 : z0, xc = (x0 + x1) / 2, [, col] = HOTELS[hotelN % HOTELS.length], nk = 'hn' + (hotelN++ % HOTELS.length);
+    solid(k, x0, CURB, z0, x1, H, z1, 4); deco('white', x0 - .25, H, z0 - .25, x1 + .25, H + .8, z1 + .25, 2); windowsOn(x0, z0, x1, z1, 4.2, H);
+    for (let y = 5.25; y < H - 1; y += 3.4) deco('white', x0 - .1, y, Math.min(fz, fz + s * .7), x1 + .1, y + .16, Math.max(fz, fz + s * .7));
+    const cx = s > 0 ? x1 : x0, cy = new THREE.CylinderGeometry(2.2, 2.2, H + 2.4 - CURB, 18); cy.translate(cx, (H + 2.4 + CURB) / 2, fz); addGeo(k, cy); addCol({ x0: cx - 2, x1: cx + 2, z0: fz - 2, z1: fz + 2, y0: 0, y1: H + 2.4 });
+    for (const y of [H + .2, H + 1.6]) { const r = new THREE.CylinderGeometry(2.25, 2.25, .14, 18); r.translate(cx, y, fz); addGeo(['neonPink', 'neonCyan', 'neonViolet', 'neonGreen'][hotelN % 4], r); }
+    const fx = xc + (s > 0 ? -5 : 5); deco('white', fx - .25, CURB + 4, Math.min(fz, fz + s * 1.7), fx + .25, H + 3.5, Math.max(fz, fz + s * 1.7));
+    for (const sd of [-1, 1]) addGeo(nk, quadGeo(fx + sd * .27, (CURB + 4.6 + H + 3) / 2, fz + s * .95, 1.3, H + 3 - CURB - 4.6, sd * Math.PI / 2));
+    deco(col === '#ff4fa8' ? 'neonPink' : col === '#3ae8ff' ? 'neonCyan' : col === '#b05aff' ? 'neonViolet' : col === '#6aff8a' ? 'neonGreen' : 'neonOrange', x0, CURB + 3.7, Math.min(fz, fz + s * .75), x1, CURB + 3.82, Math.max(fz, fz + s * .75));
+    addGeo('glassP', quadGeo(xc, CURB + 1.5, fz + s * .04, x1 - x0 - 6, 2.6, s > 0 ? 0 : Math.PI)); addGeo('door', quadGeo(xc, CURB + 1.2, fz + s * .05, 2.2, 2.4, s > 0 ? 0 : Math.PI));
+    deco('tile', x0, CURB, Math.min(fz, fz + s * 4.5), x1, CURB + .04, Math.max(fz, fz + s * 4.5), 2.4);
+    for (let x = x0 + 3; x < x1 - 2; x += 5) if (Math.abs(x - xc) > 2.5) umbrella(x, fz + s * 2.6);
+  }
+  function house(cx, cz, s, wide) {
+    const w = wide ? 13 : 11, d = 9, x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, fz = s > 0 ? z1 : z0, k = pasKey();
+    solid(k, x0, CURB, z0, x1, CURB + 3.4, z1, 4); deco('white', x0 - .1, CURB, z0 - .1, x1 + .1, CURB + .4, z1 + .1, 2);
+    const r = new THREE.ConeGeometry(1, 2.2, 4); r.rotateY(Math.PI / 4); r.scale((w / 2 + .7) * Math.SQRT2, 1, (d / 2 + .7) * Math.SQRT2); r.translate(cx, CURB + 3.4 + 1.1, cz); addGeo('roofTile', r);
+    const ry = s > 0 ? 0 : Math.PI; addGeo('door', quadGeo(cx - 1.5, CURB + 1.1, fz + s * .03, 1.1, 2.2, ry)); for (const dx of [-4, 1.4]) addGeo('window', quadGeo(cx + dx, CURB + 1.8, fz + s * .03, 1.6, 1.3, ry));
+    addGeo('white', quadGeo(cx + 3.9, CURB + 1.25, fz + s * .03, 3, 2.3, ry));
+    const lawnZ0 = s > 0 ? z1 : null; void lawnZ0;
+    flamingo(cx - 3.5, fz + s * 3.2, crand() * 6); if (crand() < .6) flamingo(cx - 2.6, fz + s * 3.6, crand() * 6);
+    const mb = s > 0 ? z1 + 5.6 : z0 - 5.6; deco('white', cx - 5.6, CURB, mb - .05, cx - 5.5, CURB + 1, mb + .05); deco('hullBlue', cx - 5.75, CURB + 1, mb - .2, cx - 5.35, CURB + 1.3, mb + .2);
+    return { x0, x1, z0, z1, fz };
+  }
+  function trailer(x, z, k) {
+    solid('trailer', x - 5.5, CURB + .45, z - 1.6, x + 5.5, CURB + 3.1, z + 1.6, 4); deco('dark', x - 5.4, CURB, z - 1.5, x + 5.4, CURB + .45, z + 1.5); deco('pas' + k, x - 5.55, CURB + 1.4, z - 1.65, x + 5.55, CURB + 1.75, z + 1.65);
+    for (const dx of [-3.6, -1, 3.2]) addGeo('window', quadGeo(x + dx, CURB + 2.1, z + 1.63, 1.3, .8, 0)); addGeo('door', quadGeo(x + 1.2, CURB + 1.5, z + 1.63, .9, 1.9, 0));
+    solid('plank', x + .5, CURB, z + 1.6, x + 1.9, CURB + .45, z + 2.6); const aw = new THREE.BoxGeometry(5, .06, 2.2); aw.rotateX(.12); aw.translate(x - 1.5, CURB + 2.8, z + 2.7); addGeo('umb' + (k % 3), aw);
+    for (const dx of [-3.8, .8]) { deco('metal', x + dx - .03, CURB, z + 3.7, x + dx + .03, CURB + 2.7, z + 3.76); }
+    lounger(x - 2.6, z + 3, Math.PI / 2); if (k % 2) flamingo(x + 4, z + 3.4, 1); if (k % 3 === 0) { const g = new THREE.SphereGeometry(.35, 8, 6, 0, 6.3, 0, Math.PI / 2); g.rotateX(Math.PI); g.translate(x + 3, CURB + .9, z + 3.2); addGeo('dark', g); addGeo('metal', new THREE.CylinderGeometry(.03, .03, .9, 4).translate(x + 3, CURB + .45, z + 3.2)); }
+  }
+  function condo(x0, z0, x1, z1, H, helipad) {
+    const k = pasKey(); solid(k, x0, CURB, z0, x1, H, z1, 4); windowsOn(x0, z0, x1, z1, 5, H); deco('white', x0 - .3, H, z0 - .3, x1 + .3, H + 1.2, z1 + .3, 2);
+    for (let y = 6.9; y < H - 2; y += 3.4) { deco('white', x0 + 1, y, z1, x1 - 1, y + .18, z1 + 1.5); deco('white', x0 + 1, y, z0 - 1.5, x1 - 1, y + .18, z0); deco('glassP', x0 + 1, y + .18, z1 + 1.45, x1 - 1, y + 1.2, z1 + 1.5); }
+    deco('neonCyan', x0 - .32, H - 1.4, z0 - .32, x1 + .32, H - 1.25, z1 + .32); deco('glassP', x0 + 2, CURB, z1, x1 - 2, CURB + 4.2, z1 + .05);
+    if (helipad) { const c = new THREE.CylinderGeometry(Math.min(x1 - x0, z1 - z0) / 2 - 2, Math.min(x1 - x0, z1 - z0) / 2 - 2, .2, 24); c.translate((x0 + x1) / 2, H + 1.3, (z0 + z1) / 2); addGeo('dark', c); deco('white', (x0 + x1) / 2 - 2, H + 1.41, (z0 + z1) / 2 - .3, (x0 + x1) / 2 + 2, H + 1.43, (z0 + z1) / 2 + .3); for (const s of [-1, 1]) deco('white', (x0 + x1) / 2 + s * 2 - .3, H + 1.41, (z0 + z1) / 2 - 2.5, (x0 + x1) / 2 + s * 2 + .3, H + 1.43, (z0 + z1) / 2 + 2.5); }
+    else { const t = new THREE.CylinderGeometry(1.5, 1.5, 3, 12); t.translate(x0 + 4, H + 2.7, z0 + 4); addGeo('tower', t); }
+  }
+  function buildCoral(kind, i, j, X0, X1, Z0, Z1) {
+    const IX0 = X0 + SW, IX1 = X1 - SW, IZ0 = Z0 + SW, IZ1 = Z1 - SW, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
+    sidePalms(X0, X1, Z0, Z1);
+    if (kind === 'hotels') {
+      deco('tile', IX0, CURB, IZ0, IX1, CURB + .03, IZ1, 2.4);
+      hotel(IX0 + 3, IZ1 - 22, IX0 + 28, IZ1 - 6, 12 + crand() * 10, 1); hotel(IX0 + 35, IZ1 - 22, IX1 - 3, IZ1 - 6, 12 + crand() * 10, 1);
+      hotel(IX0 + 3, IZ0 + 6, IX0 + 28, IZ0 + 21, 12 + crand() * 10, -1); hotel(IX0 + 35, IZ0 + 6, IX1 - 3, IZ0 + 21, 12 + crand() * 10, -1);
+      pool(cx - 9, cz - 3.5, cx + 9, cz + 3.5); for (let k = 0; k < 5; k++) lounger(cx - 8 + k * 4, cz + 6.2, 0); palm(IX0 + 2, cz, CURB, 1.1); palm(IX1 - 2, cz, CURB, 1.1);
+      return;
+    }
+    if (kind === 'club') {
+      deco('tile', IX0, CURB, IZ0, IX1, CURB + .03, IZ1, 2.4);
+      const x0 = IX0 + 7, x1 = IX1 - 7, z0 = IZ0 + 10, z1 = IZ1 - 14, H = 12;
+      solid('dark', x0, CURB, z0, x1, H, z1); deco('white', x0 - .3, H, z0 - .3, x1 + .3, H + .6, z1 + .3, 2);
+      for (const [y, m] of [[3.2, 'neonPink'], [6.6, 'neonCyan'], [10, 'neonViolet']]) { deco(m, x0 - .08, y, z0 - .08, x1 + .08, y + .14, z0); deco(m, x0 - .08, y, z1, x1 + .08, y + .14, z1 + .08); deco(m, x0 - .08, y, z0, x0, y + .14, z1); deco(m, x1, y, z0, x1 + .08, y + .14, z1); }
+      addGeo('clubNeon', quadGeo(cx, H - 3.6, z1 + .06, 24, 4.5, 0)); addGeo('clubBird', quadGeo(x0 + 4, 7.6, z1 + .07, 4, 6, 0)); addGeo('openLate', quadGeo(x1 + .06, 5, cz, 8, 2, Math.PI / 2));
+      deco('door', cx - 1.8, CURB, z1, cx + 1.8, CURB + 2.8, z1 + .05); deco('neonPink', cx - 2, CURB + 2.8, z1, cx + 2, CURB + 3, z1 + .1);
+      for (let k = 0; k < 6; k++) { const x = cx + 3 + k * 2; addGeo('chrome', new THREE.CylinderGeometry(.05, .07, 1, 8).translate(x, CURB + .5, z1 + 2.5)); if (k < 5) deco('red2', x, CURB + .85, z1 + 2.47, x + 2, CURB + .93, z1 + 2.53); }
+      addCol({ x0: cx + 3, x1: cx + 13, z0: z1 + 2.4, z1: z1 + 2.6, y0: 0, y1: CURB + 1 });
+      for (let k = 0; k < 3; k++) BEACHFOLK.push([cx + 4 + k * 2.4, z1 + 1.4, Math.PI, 'Idle', CURB]);
+      palm(cx - 10, z1 + 5, CURB, 1.2); palm(cx + 18, z1 + 5, CURB, 1.2); PARKED.push([IX0 + 4, IZ1 - 4, Math.PI / 2]);
+      return;
+    }
+    if (kind === 'motel') {
+      deco('lot', IX0, CURB, IZ0, IX1, CURB + .03, IZ1, 6);
+      const ax0 = IX0 + 4, ax1 = IX1 - 4, az0 = IZ0 + 4, az1 = IZ0 + 14, bx0 = IX0 + 4, bx1 = IX0 + 14, bz1 = IZ1 - 12, top = CURB + 6.4, wy = CURB + 3;
+      solid('pas7', ax0, CURB, az0, ax1, top, az1, 4); solid('pas7', bx0, CURB, az1, bx1, top, bz1, 4); deco('white', ax0 - .2, top, az0 - .2, ax1 + .2, top + .5, az1 + .2, 2); deco('white', bx0 - .2, top, az1, bx1 + .2, top + .5, bz1 + .2, 2);
+      addGeo('motelName', quadGeo((ax0 + ax1) / 2 + 6, top - .9, az1 + 2.06, 14, 1.75, 0));
+      // two floors of doors, a walkway with a rail, stairs at the end
+      for (let x = bx1 + 2; x < ax1 - 10; x += 4.2) for (const y of [CURB + 1.15, wy + 1.15]) { addGeo('door', quadGeo(x, y, az1 + .03, 1, 2.2, 0)); addGeo('window', quadGeo(x + 1.6, y + .4, az1 + .03, 1.3, 1, 0)); }
+      for (let z = az1 + 3; z < bz1 - 1; z += 4.2) for (const y of [CURB + 1.15, wy + 1.15]) { addGeo('door', quadGeo(bx1 + .03, y, z, 1, 2.2, Math.PI / 2)); addGeo('window', quadGeo(bx1 + .03, y + .4, z + 1.6, 1.3, 1, Math.PI / 2)); }
+      solid('concrete', bx1, wy - .2, az1, ax1 - 10, wy, az1 + 2, 2); solid('concrete', bx1, wy - .2, az1 + 2, bx1 + 2, wy, bz1, 2);
+      rail(bx1 + 2, az1 + 1.9, ax1 - 10, az1 + 2, wy, 1); rail(bx1 + 1.9, az1 + 2, bx1 + 2, bz1, wy, 1);
+      for (let x = bx1 + 4; x < ax1 - 10; x += 6) deco('white', x - .1, CURB, az1 + 1.8, x + .1, wy - .2, az1 + 2); for (let z = az1 + 6; z < bz1; z += 6) deco('white', bx1 + 1.8, CURB, z - .1, bx1 + 2, wy - .2, z + .1);
+      stairsX(ax1 - 2, az1, az1 + 2, CURB, 10, (wy - CURB) / 10, .8, -1, 'concrete', true);
+      pool(IX0 + 26, IZ0 + 28, IX0 + 40, IZ0 + 36); for (let k = 0; k < 3; k++) lounger(IX0 + 28 + k * 4.5, IZ0 + 39.5, 0); palm(IX0 + 24, IZ0 + 26, CURB); palm(IX0 + 42, IZ0 + 38, CURB);
+      // the neon pylon by the road
+      const px = IX1 - 4, pz = IZ1 - 4; solid('metal', px - .25, CURB, pz - .25, px + .25, CURB + 9, pz + .25); deco('dark', px - .9, CURB + 5, pz - .35, px + .9, CURB + 12.5, pz + .35);
+      addGeo('motelNeon', quadGeo(px, CURB + 8.75, pz + .37, 1.7, 7.3, 0)); addGeo('motelNeon', quadGeo(px, CURB + 8.75, pz - .37, 1.7, 7.3, Math.PI)); deco('dark', px - 2.6, CURB + 3.4, pz - .25, px + 2.6, CURB + 4.8, pz + .25); addGeo('vacancy', quadGeo(px, CURB + 4.1, pz + .27, 5, 1.25, 0)); addGeo('vacancy', quadGeo(px, CURB + 4.1, pz - .27, 5, 1.25, Math.PI));
+      for (let k = 0; k < 6; k++) addGeo('white', flatGeo(bx1 + 6 + k * 5, az1 + 7, .12, 5, CURB + .045)); PARKED.push([bx1 + 8.5, az1 + 7, Math.PI], [bx1 + 23.5, az1 + 7, Math.PI]);
+      VENDSPOTS.push([bx1 + .6, az1 + 1.2, Math.PI / 2]); OILSPOTS.push([ax1 - 1, az1 + 4, 'drum']);
+      return;
+    }
+    if (kind === 'gas') {
+      deco('lot', IX0, CURB, IZ0, IX1, CURB + .03, IZ1, 6);
+      const c0 = IX0 + 6, c1 = IX0 + 36, z0 = IZ1 - 27, z1 = IZ1 - 9, ty = CURB + 5.4;
+      solid('white', c0, ty, z0, c1, ty + .7, z1, 2); deco('gasRed', c0 - .05, ty + .1, z0 - .05, c1 + .05, ty + .6, z1 + .05); addGeo('gasSign', quadGeo((c0 + c1) / 2, ty + .35, z1 + .08, 10, 1.1, 0)); addGeo('gasSign', quadGeo((c0 + c1) / 2, ty + .35, z0 - .08, 10, 1.1, Math.PI));
+      for (const x of [c0 + 3, c1 - 3]) for (const z of [z0 + 3, z1 - 3]) solid('white', x - .35, CURB, z - .35, x + .35, ty, z + .35, 2);
+      for (const x of [c0 + 8, c0 + 15, c0 + 22]) { solid('concrete', x - .8, CURB, z0 + 5, x + .8, CURB + .25, z1 - 5, 2); for (const z of [z0 + 6.5, z1 - 6.5]) { solid('white', x - .4, CURB + .25, z - .3, x + .4, CURB + 1.9, z + .3, 2); deco('gasRed', x - .42, CURB + 1.5, z - .32, x + .42, CURB + 1.9, z + .32); } OILSPOTS.push([x + 1.6, z0 + 6, 'can']); }
+      room({ x0: IX1 - 22, z0: IZ0 + 5, x1: IX1 - 4, z1: IZ0 + 19, h: 4, H: CURB + 5, ext: 'pas3', lin: 'shopWall', floor: 'tile', door: { side: 'z1', at: IX1 - 13, w: 2.4 } });
+      addGeo('martSign', quadGeo(IX1 - 13, CURB + 4.5, IZ0 + 19.1, 9, 1.1, 0));
+      OILSPOTS.push([IX1 - 23.5, IZ0 + 7, 'drum'], [IX1 - 23.5, IZ0 + 8.2, 'drum'], [IX1 - 24.7, IZ0 + 7.5, 'drum']);
+      const px = IX1 - 3, pz = IZ1 - 3; solid('metal', px - .2, CURB, pz - .2, px + .2, CURB + 6, pz + .2); deco('dark', px - 1.7, CURB + 6, pz - .3, px + 1.7, CURB + 10, pz + .3); addGeo('gasPrice', quadGeo(px, CURB + 8, pz + .32, 3.2, 3.2, 0)); addGeo('gasPrice', quadGeo(px, CURB + 8, pz - .32, 3.2, 3.2, Math.PI)); deco('gasRed', px - 1.7, CURB + 10, pz - .3, px + 1.7, CURB + 10.8, pz + .3);
+      PARKED.push([IX1 - 9, IZ0 + 24, 0]); return;
+    }
+    if (kind === 'houses') {
+      deco('lawn', IX0, CURB, IZ0, IX1, CURB + .04, IZ1, 6);
+      for (const [s, hz] of [[1, IZ1 - 12], [-1, IZ0 + 12]]) for (let k = 0; k < 3; k++) {
+        const hx = IX0 + 10.5 + k * 21, h = house(hx, hz, s, k === 1);
+        deco('concrete', hx + 2.4, CURB, Math.min(h.fz, s > 0 ? IZ1 + .01 : IZ0 - .01), hx + 5.4, CURB + .06, Math.max(h.fz, s > 0 ? IZ1 + .01 : IZ0 - .01), 2);
+        if (crand() < .55) pool(hx - 4, s > 0 ? h.z0 - 9 : h.z1 + 3, hx + 3, s > 0 ? h.z0 - 3 : h.z1 + 9);
+        palm(hx - 5.5, h.fz + s * 2, CURB, .9 + crand() * .3); if (k === 1 && s > 0) PARKED.push([hx + 3.9, h.fz + s * 3.2, s > 0 ? 0 : Math.PI]);
+      }
+      for (const s of [-1, 1]) for (let k = 1; k < 3; k++) solid('hedge', IX0 + k * 21 - .4, CURB, s > 0 ? cz + 1 : IZ0 + 2, IX0 + k * 21 + .4, CURB + 1.3, s > 0 ? IZ1 - 2 : cz - 1);
+      deco('hedge', IX0 + 2, CURB, cz - .5, IX1 - 2, CURB + 1.4, cz + .5); return;
+    }
+    if (kind === 'trailers') {
+      deco('gravel', IX0, CURB, IZ0, IX1, CURB + .04, IZ1, 4);
+      fenceRect(IX0 + 1, IZ0 + 1, IX1 - 1, IZ1 - 1, { s: [[cx - 4, cx + 4]] });
+      for (const s of [-1, 1]) solid('metal', cx + s * 4.5 - .15, CURB, IZ1 - 1.2, cx + s * 4.5 + .15, CURB + 5, IZ1 - .9); addGeo('acresSign', quadGeo(cx, CURB + 4.3, IZ1 - .8, 9, 1.4, 0)); addGeo('acresSign', quadGeo(cx, CURB + 4.3, IZ1 - 1.3, 9, 1.4, Math.PI));
+      let k = 0; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { if (r === 2 && (c === 1 || c === 2)) continue; trailer(IX0 + 8 + c * 15.5, IZ0 + 6 + r * 17, k++); }
+      OILSPOTS.push([IX0 + 4, IZ1 - 5, 'drum'], [IX1 - 5, IZ0 + 4, 'can']); PARKED.push([cx - 8, IZ1 - 8, Math.PI / 2]); return;
+    }
+    if (kind === 'mall') {
+      const z0 = IZ0 + 3, z1 = IZ0 + 18, x0 = IX0 + 3, x1 = IX1 - 3, top = CURB + 5.6, uw = (x1 - x0) / 6;
+      solid('pas6', x0, CURB, z0, x1, top, z1, 4); deco('white', x0 - .2, top, z0 - .2, x1 + .2, top + .9, z1 + .2, 2);
+      STORES.forEach((_, k) => { const ux = x0 + uw * (k + .5); addGeo('store' + k, quadGeo(ux, CURB + 4.2, z1 + 3.32, uw - 1, 1.1, 0)); addGeo('glassP', quadGeo(ux, CURB + 1.5, z1 + .03, uw - 2.5, 2.6, 0)); addGeo('door', quadGeo(ux + uw / 2 - 1.4, CURB + 1.2, z1 + .04, 1.1, 2.4, 0)); addGeo('goods', quadGeo(ux - .5, CURB + 1.2, z1 + .02, uw - 3, 1.4, 0)); });
+      deco('pas1', x0, CURB + 3.6, z1, x1, CURB + 4.8, z1 + 3.3); for (let x = x0 + 3; x < x1; x += uw) deco('white', x - .15, CURB, z1 + 3, x + .15, CURB + 3.6, z1 + 3.3); deco('tile', x0, CURB, z1, x1, CURB + .04, z1 + 3.3, 2.4);
+      deco('lot', IX0, CURB, z1 + 3.3, IX1, CURB + .03, IZ1, 6); for (let r = 0; r < 2; r++) for (let k = 0; k < 10; k++) addGeo('white', flatGeo(IX0 + 5 + k * 5.8, z1 + 11 + r * 16, .12, 5, CURB + .045));
+      PARKED.push([IX0 + 7.9, z1 + 11, Math.PI], [IX0 + 25.3, z1 + 11, Math.PI], [IX0 + 42.7, z1 + 27, 0]);
+      const px = IX0 + 4, pz = IZ1 - 3; solid('metal', px - .3, CURB, pz - .3, px + .3, CURB + 10, pz + .3); addGeo('plazaSign', quadGeo(px, CURB + 11.4, pz + .35, 7, 3.3, 0)); addGeo('plazaSign', quadGeo(px, CURB + 11.4, pz - .35, 7, 3.3, Math.PI)); deco('dark', px - 3.6, CURB + 9.6, pz - .3, px + 3.6, CURB + 13.2, pz + .3);
+      OILSPOTS.push([x1 - 2, z0 - 1.5, 'drum']); VENDSPOTS.push([x0 + 1, z1 + 1.5, 0]); return;
+    }
+    if (kind === 'condos') {
+      deco('lawn', IX0, CURB, IZ0, IX1, CURB + .04, IZ1, 6); deco('tile', cx - 2, CURB, IZ0, cx + 2, CURB + .06, IZ1, 2.4);
+      condo(IX0 + 4, IZ0 + 5, IX0 + 25, IZ0 + 25, 34 + crand() * 26, i === 4 && j === -4); condo(IX1 - 25, IZ1 - 25, IX1 - 4, IZ1 - 5, 30 + crand() * 30, false);
+      pool(IX1 - 22, IZ0 + 8, IX1 - 8, IZ0 + 18); for (let k = 0; k < 3; k++) lounger(IX1 - 20 + k * 5, IZ0 + 21.5, 0); for (const [x, z] of [[IX0 + 8, IZ1 - 8], [IX0 + 16, IZ1 - 14], [IX1 - 6, IZ0 + 26], [IX0 + 28, IZ0 + 8]]) palm(x, z, CURB, 1.2);
+      return;
+    }
+    if (kind === 'swamp') {
+      const px0 = IX0 + 3, px1 = IX1 - 3, pz0 = IZ0 + 3, pz1 = IZ1 - 3; pitBlock(X0, X1, Z0, Z1, px0, pz0, px1, pz1, -.34, -.14, 'swamp');
+      for (let k = 0; k < 70; k++) reeds(px0 + 1 + crand() * (px1 - px0 - 2), pz0 + 1 + crand() * (pz1 - pz0 - 2), -.34);
+      for (let k = 0; k < 9; k++) { const x = px0 + 4 + crand() * (px1 - px0 - 8), z = pz0 + 4 + crand() * (pz1 - pz0 - 8); if (Math.abs(x - cx) < 4 || Math.abs(z - cz) < 4) continue; cypress(x, z, -.34, .9 + crand() * .4); }
+      // boardwalk through the middle, both ways
+      solid('plank', cx - 1.2, -.5, pz0, cx + 1.2, CURB + .2, pz1, 2); solid('plank', px0, -.5, cz - 1.2, px1, CURB + .2, cz + 1.2, 2);
+      for (let z = pz0 + 2; z < pz1; z += 3) for (const s of [-1, 1]) deco('plank', cx + s * 1.2 - .08, CURB + .2, z - .08, cx + s * 1.2 + .08, CURB + 1.1, z + .08);
+      for (let x = px0 + 2; x < px1; x += 3) for (const s of [-1, 1]) if (Math.abs(x - cx) > 1.5) deco('plank', x - .08, CURB + .2, cz + s * 1.2 - .08, x + .08, CURB + 1.1, cz + s * 1.2 + .08);
+      for (const s of [-1, 1]) { deco('plank', cx + s * 1.2 - .05, CURB + 1, pz0, cx + s * 1.2 + .05, CURB + 1.1, cz - 1.2); deco('plank', cx + s * 1.2 - .05, CURB + 1, cz + 1.2, cx + s * 1.2 + .05, CURB + 1.1, pz1); }
+      const sg = new THREE.PlaneGeometry(3.2, .5); sg.translate(0, 0, 0); for (const [x, z, ry] of [[cx + 3.2, pz1 + 1, 0], [px1 + 1, cz - 3.2, Math.PI / 2]]) { addGeo('metal', new THREE.CylinderGeometry(.05, .05, 2.4, 5).translate(x, CURB + 1.2, z)); addGeo('gatorSign', quadGeo(x, CURB + 2.2, z + (ry ? 0 : .06), 3.2, .5, ry)); addGeo('gatorSign', quadGeo(x, CURB + 2.2, z - (ry ? 0 : .06), 3.2, .5, ry + Math.PI)); }
+      if (i === 1) {
+        // a fishing shack on a platform, an airboat tied up next to it
+        solid('plank', cx + 4, -.5, cz - 8, cx + 14, CURB + .2, cz + 2, 2); solid('plank', cx + 6, CURB + .2, cz - 7, cx + 13, CURB + 3, cz - 1); const rf = new THREE.BoxGeometry(8.2, .1, 7.2); rf.rotateX(.18); rf.translate(cx + 9.5, CURB + 3.3, cz - 4); addGeo('metal', rf);
+        addGeo('door', quadGeo(cx + 9.5, CURB + 1.2, cz - .97, 1, 2, 0)); addGeo('window', quadGeo(cx + 6 - .03, CURB + 1.8, cz - 4, 1.2, .8, -Math.PI / 2));
+        const ax = cx + 9, az = cz + 5.5, ay = -.14; const hb = new THREE.BoxGeometry(5, .55, 2.4); hb.translate(ax, ay + .1, az); addGeo('hullTeal', hb); addCol({ x0: ax - 2.5, x1: ax + 2.5, z0: az - 1.2, z1: az + 1.2, y0: -3, y1: ay + .38 });
+        deco('dark', ax - 2.4, ay + .38, az - .5, ax - 1.4, ay + 1.1, az + .5); const cage = new THREE.TorusGeometry(1.1, .05, 6, 20); cage.rotateY(Math.PI / 2); cage.translate(ax - 2.4, ay + 1.6, az); addGeo('metal', cage);
+        for (let k = 0; k < 2; k++) { const bl = new THREE.BoxGeometry(.05, 1.9, .14); bl.rotateX(k * Math.PI / 2 + .4); bl.translate(ax - 2.3, ay + 1.6, az); addGeo('plank', bl); }
+        deco('metal', ax - .2, ay + .38, az - .4, ax + .4, ay + 1.6, az + .4); deco('dark', ax - .3, ay + 1.6, az - .45, ax + .5, ay + 1.75, az + .45);
+        OILSPOTS.push([cx + 13, cz + 1, 'drum']); BEACHFOLK.push([cx + 5.4, cz + 1, Math.PI / 2, 'Sitting_Idle', CURB + .2]);
+      }
+      return;
+    }
+    if (kind === 'canal' || kind === 'marina') {
+      const pz0 = cz - 7, pz1 = cz + 7, px0 = IX0, px1 = IX1; pitBlock(X0, X1, Z0, Z1, px0, pz0, px1, pz1, -2.4, -.75, 'canal');
+      deco('white', px0, CURB, pz0 - .45, px1, CURB + .12, pz0, 2); deco('white', px0, CURB, pz1, px1, CURB + .12, pz1 + .45, 2);
+      for (const x of [px0 + .02, px1 - .02]) addGeo('dark', quadGeo(x, -.42, cz, 6, .66, x < cx ? Math.PI / 2 : -Math.PI / 2));
+      // a footbridge across, with railings
+      const fb = IX0 + 21; solid('plank', fb - 1.5, CURB - .3, pz0 - .5, fb + 1.5, CURB + .05, pz1 + .5, 2); rail(fb - 1.5, pz0, fb - 1.4, pz1, CURB + .05, 1); rail(fb + 1.4, pz0, fb + 1.5, pz1, CURB + .05, 1);
+      if (kind === 'canal') {
+        deco('lawn', IX0, CURB, IZ0, IX1, CURB + .04, pz0 - .45, 6); deco('lawn', IX0, CURB, pz1 + .45, IX1, CURB + .04, IZ1, 6);
+        for (const [s, hz] of [[1, IZ1 - 9.5], [-1, IZ0 + 9.5]]) for (let k = 0; k < 3; k++) {
+          const hx = IX0 + 10.5 + k * 21, h = house(hx, hz, s, k !== 1); void h;
+          const bank = s > 0 ? pz1 : pz0; solid('plank', hx - 2, CURB - .25, Math.min(bank, bank - s * 3.5), hx + 1, CURB, Math.max(bank, bank - s * 3.5), 2);
+          for (const dx of [-1.9, .9]) deco('plank', hx + dx - .08, -2.4, bank - s * 3.4 - .08, hx + dx + .08, CURB - .25, bank - s * 3.4 + .08);
+          if (crand() < .75) boat(hx + 5.2, bank - s * 2.2, 0, 5.5 + crand() * 1.5, 2.2, cpick(['hullBlue', 'hullTeal', 'gasRed']), -.75);
+        }
+      } else {
+        deco('tile', IX0, CURB, IZ0, IX1, CURB + .04, pz0 - .45, 2.4); deco('tile', IX0, CURB, pz1 + .45, IX1, CURB + .04, IZ1, 2.4);
+        room({ x0: IX0 + 30, z0: IZ0 + 4, x1: IX1 - 4, z1: IZ0 + 18, h: 4, H: CURB + 7, ext: 'pas4', lin: 'shopWall', floor: 'tile', door: { side: 'z1', at: IX1 - 17, w: 2.4 } });
+        addGeo('marinaSign', quadGeo(IX1 - 17, CURB + 5.6, IZ0 + 18.08, 12, 1.9, 0));
+        for (const s of [-1, 1]) { const bank = s > 0 ? pz1 : pz0; for (let k = 0; k < 4; k++) { const x = IX0 + 27 + k * 9; solid('plank', x - .8, CURB - .25, Math.min(bank, bank - s * 5), x + .8, CURB, Math.max(bank, bank - s * 5), 2); if (k < 3) boat(x + 4.6, bank - s * 2.6, s > 0 ? Math.PI : 0, 6.4 + crand() * .6, 2.2, cpick(['hullBlue', 'hullTeal', 'gasRed', 'hull']), -.75); } }
+        OILSPOTS.push([IX0 + 26, pz1 + 2, 'drum'], [IX0 + 26.8, pz1 + 2.6, 'drum']); for (const x of [IX0 + 6, IX0 + 14]) umbrella(x, IZ0 + 10); BEACHFOLK.push([IX0 + 40, pz0 - 2, 0, 'Idle', CURB]); PARKED.push([IX0 + 10, IZ1 - 6, Math.PI / 2]);
+      }
+      return;
+    }
+  }
+  // past the last road: open marsh fading into the haze
+  function buildMarsh() {
+    const zE = rc(JMIN) - RH - .2, zS = -HALF - RH;
+    addGeo('marsh', flatUV(0, zE - 500, 1800, 1000, .03, 8)); for (const s of [-1, 1]) addGeo('marsh', flatUV(s * (HALF + RH + 450), (zE + zS) / 2, 900, zS - zE, .03, 8));
+    for (let k = 0; k < 40; k++) { const x = (crand() - .5) * 1100, z = zE - 12 - crand() * 380, w = 10 + crand() * 40, d = 6 + crand() * 22; addGeo('swampWater', flatGeo(x, z, w, d, .06)); for (let r = 0; r < 4; r++) reeds(x + (crand() - .5) * w, z + (crand() - .5) * d, .03); }
+    for (let k = 0; k < 90; k++) { const x = (crand() - .5) * 1100, z = zE - 18 - crand() * 400; cypress(x, z, .03, .9 + crand() * .6); }
+    for (let k = 0; k < 140; k++) reeds((crand() - .5) * 1000, zE - 6 - crand() * 200, .03);
+    for (let x = -250; x <= 250; x += 125) billboard(x + 30, CURB, zE - 9, 0, nextAd(), 12, 5.4, 8);
+    // a line of power pylons marching off across the marsh
+    for (let x = -540; x <= 540; x += 90) { const z = zE - 120; for (const s of [-1, 1]) deco('metal', x + s * 1.6 - .2, 0, z - .2, x + s * 1.6 + .2, 24, z + .2); deco('metal', x - 5, 20, z - .2, x + 5, 20.5, z + .2); deco('metal', x - 3.5, 24, z - .2, x + 3.5, 24.4, z + .2); }
+  }
   const SPECIAL = { '3,2': 'police', '2,3': 'apts', '4,3': 'shops', '3,4': 'plaza', '4,4': 'market', '1,4': 'yard', '2,4': 'marcos' }; const ROOFS = [];
-  for (let i = 0; i < NB; i++) { BLOCKTYPE[i] = []; for (let j = 0; j < NB; j++) {
+  for (let i = 0; i < NB; i++) { BLOCKTYPE[i] = []; for (let j = JMIN; j < NB; j++) {
     const X0 = bx0(i), X1 = bx1(i), Z0 = bx0(j), Z1 = bx1(j), cxb = (X0 + X1) / 2, czb = (Z0 + Z1) / 2, dist = Math.hypot(cxb, czb);
+    if (j < 0) {
+      const sv = cseed; cseed = 9001 + i * 131 + (j - JMIN) * 17; const kind = NORTH[j - JMIN][i]; BLOCKTYPE[i][j] = kind;
+      if (!PITTED.has(kind)) solid('pave', X0, 0, Z0, X1, CURB, Z1, 3);
+      deco('kerb', X0 - .15, 0, Z0, X0 + .15, CURB + .02, Z1, 2); deco('kerb', X1 - .15, 0, Z0, X1 + .15, CURB + .02, Z1, 2); deco('kerb', X0, 0, Z0 - .15, X1, CURB + .02, Z0 + .15, 2); deco('kerb', X0, 0, Z1 - .15, X1, CURB + .02, Z1 + .15, 2);
+      for (const t of [.3, .65]) { lamp(X0 + .8, Z0 + BLK * t, 0); lamp(X1 - .8, Z0 + BLK * (1 - t), Math.PI); lamp(X0 + BLK * (1 - t), Z0 + .8, -Math.PI / 2); lamp(X0 + BLK * t, Z1 - .8, Math.PI / 2); }
+      streetFurniture(X0, X1, Z0, Z1); buildCoral(kind, i, j, X0, X1, Z0, Z1); cseed = sv; continue;
+    }
     const type = i === 3 && j === 3 ? 'spawn' : crand() < .1 ? 'park' : crand() < .09 ? 'lot' : 'city'; BLOCKTYPE[i][j] = type;
     solid('pave', X0, 0, Z0, X1, CURB, Z1, 3);
     deco('kerb', X0 - .15, 0, Z0, X0 + .15, CURB + .02, Z1, 2); deco('kerb', X1 - .15, 0, Z0, X1 + .15, CURB + .02, Z1, 2); deco('kerb', X0, 0, Z0 - .15, X1, CURB + .02, Z0 + .15, 2); deco('kerb', X0, 0, Z1 - .15, X1, CURB + .02, Z1 + .15, 2);
@@ -847,7 +1119,7 @@ const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLO
       if (R() < .12 && sw > 3 && sd > 3) { const x = rx + (R() - .5) * sw, z = rz + (R() - .5) * sd; const t = new THREE.CylinderGeometry(1.5, 1.5, 2.8, 14); t.translate(x, r.h + 3.8, z); addGeo('tower', t); addGeo('dark', new THREE.ConeGeometry(1.65, .9, 14).translate(x, r.h + 5.65, z)); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) addGeo('metal', new THREE.BoxGeometry(.12, 2.4, .12).translate(x + a, r.h + 1.6, z + b)); }
     }
     // ---- streets: manholes, drains, patches, cracks, stains, litter ----
-    for (let i = 0; i <= NB; i++) for (let j = 0; j < NB; j++) {
+    for (let i = 0; i <= NB; i++) for (let j = JMIN; j < NB; j++) {
       const za = bx0(j), zb = bx1(j), c = rc(i);
       for (let k = RI(1, 2); k > 0; k--) addGeo('manhole', flatGeo(c + (R() < .5 ? -3.4 : 3.4), za + R() * (zb - za), 1.1, 1.1, .006));
       for (const s of [-1, 1]) for (let k = 0; k < 2; k++) addGeo('drain', flatGeo(c + s * (RH - .35), za + 12 + k * 40 + R() * 6, .55, 1, .007));
@@ -856,7 +1128,7 @@ const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLO
       if (R() < .5) addGeo('stain', flatGeo(c + (R() < .5 ? -3.4 : 3.4), za + R() * (zb - za), 1.8, 2.6, .009));
       for (const s of [-1, 1]) if (R() < .6) { const g = flatGeo(c + s * (RH - .4), za + R() * (zb - za), .9, 3.6, .01); addGeo('litter', g); }
     }
-    for (let j = 0; j <= NB; j++) for (let i = 0; i < NB; i++) {
+    for (let j = JMIN; j <= NB; j++) for (let i = 0; i < NB; i++) {
       const xa = bx0(i), xb = bx1(i), c = rc(j);
       for (let k = RI(1, 2); k > 0; k--) addGeo('manhole', flatGeo(xa + R() * (xb - xa), c + (R() < .5 ? -3.4 : 3.4), 1.1, 1.1, .006));
       for (const s of [-1, 1]) for (let k = 0; k < 2; k++) addGeo('drain', flatGeo(xa + 12 + k * 40 + R() * 6, c + s * (RH - .35), 1, .55, .007));
@@ -866,17 +1138,17 @@ const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLO
     }
     // ---- street signs on the traffic poles, with real names ----
     const XN = ['Gallows Rd', 'Saltline Ave', 'Ironside St', 'Cannery Row', 'Market St', 'Harrow Rd', 'Breakwater Ave'], ZN = ['Pike St', 'Tanner Ln', 'Ashgrove Ave', 'Chapel St', 'Copper St', 'Bellmoor Rd', 'Weir St'];
-    const NAMES = [...XN, ...ZN], ROWS = NAMES.length;
+    const NAMES = [...XN, ...ZN, 'Sawgrass Rd', 'Palmetto Ave', 'Coral Way', 'Flamingo Dr'], ROWS = NAMES.length;
     MATS.streetSign = new THREE.MeshLambertMaterial({ map: tex(512, 64 * ROWS, (x, w, h) => { NAMES.forEach((n, k) => { const y = h - (k + 1) * 64; x.fillStyle = '#1d6a3a'; x.fillRect(0, y, w, 64); x.strokeStyle = '#fff'; x.lineWidth = 4; x.strokeRect(4, y + 4, w - 8, 56); x.fillStyle = '#fff'; x.font = 'bold 40px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, w / 2, y + 34); }); }) });
     const blade = (row, cx, cy, cz, ry) => { for (const flip of [0, Math.PI]) { const g = new THREE.PlaneGeometry(1.5, .22), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (row + uv.getY(i)) / ROWS); g.rotateY(ry + flip); g.translate(cx + Math.sin(ry + flip) * .011, cy, cz + Math.cos(ry + flip) * .011); addGeo('streetSign', g); } };
-    for (let i = 0; i <= NB; i++) for (let j = 0; j <= NB; j++) {
+    for (let i = 0; i <= NB; i++) for (let j = JMIN; j <= NB; j++) {
       const corner = [[1, 1], [-1, 1], [1, -1], [-1, -1]].find(([sx, sz]) => blockAt(rc(i) + sx * (RH + .5), rc(j) + sz * (RH + .5))); if (!corner) continue;
       const x = rc(i) + corner[0] * (RH + .5), z = rc(j) + corner[1] * (RH + .5);
       addGeo('metal', new THREE.CylinderGeometry(.04, .04, .7, 5).translate(x, CURB + 3.75, z));
-      blade(j, x - corner[0] * .75, CURB + 3.85, z, 0); blade(NB + 1 + i, x, CURB + 4.1, z - corner[1] * .75, Math.PI / 2);
+      blade(j < 0 ? 2 * NB + 2 + j - JMIN : j, x - corner[0] * .75, CURB + 3.85, z, 0); blade(NB + 1 + i, x, CURB + 4.1, z - corner[1] * .75, Math.PI / 2);
     }
     // ---- more on the pavements: newspaper boxes, parking meters, phone booths, bollards ----
-    for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+    for (let i = 0; i < NB; i++) for (let j = JMIN; j < NB; j++) {
       const t = BLOCKTYPE[i][j]; if (t === 'freeway') continue; const X0 = bx0(i), X1 = bx1(i), Z0 = bx0(j), Z1 = bx1(j);
       for (const [f, ax, ry] of [[X0 + .7, 'z', -Math.PI / 2], [X1 - .7, 'z', Math.PI / 2], [Z0 + .7, 'x', Math.PI], [Z1 - .7, 'x', 0]]) {
         const at = (tt) => ax === 'z' ? [f, Z0 + BLK * tt] : [X0 + BLK * tt, f];
@@ -889,11 +1161,12 @@ const BENCH = V(), SPAWN = V(bx0(3) + 2.2, CURB, bx0(3) + 2.2), PARKED = [], BLO
   }
   // traffic light poles at every junction corner that has a pavement
   const heads = [];
-  for (let i = 0; i <= NB; i++) for (let j = 0; j <= NB; j++) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+  for (let i = 0; i <= NB; i++) for (let j = JMIN; j <= NB; j++) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
     const x = rc(i) + sx * (RH + .5), z = rc(j) + sz * (RH + .5); if (!blockAt(x, z)) continue;
     const p = new THREE.CylinderGeometry(.06, .08, 3.4, 6); p.translate(x, CURB + 1.7, z); addGeo('metal', p); addCol({ x0: x - .1, x1: x + .1, z0: z - .1, z1: z + .1, y0: 0, y1: 3.4 });
     for (const [axis, fx, fz] of [['x', sx, 0], ['z', 0, sz]]) { const hx = x + fx * .2, hz = z + fz * .2, ry = Math.atan2(fx, fz), hb = new THREE.BoxGeometry(.28, .7, .2); hb.rotateY(ry); hb.translate(hx, CURB + 3.1, hz); addGeo('dark', hb); heads.push({ axis, x: hx + fx * .101, z: hz + fz * .101, ry }); }
   }
+  { const sv = cseed; cseed = 4242; buildMarsh(); cseed = sv; } buildGround();
   flushGeo();
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(BARB, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x55575a })); l.frustumCulled = false; scene.add(l); }
   const cg = new THREE.CircleGeometry(.08, 10), redI = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial(), heads.length), grnI = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial(), heads.length);
@@ -913,6 +1186,7 @@ const dummy = (() => {
 })();
 function floorAt(p, r) {
   let f = p.z > BEACH.wall ? -60 : 0;
+  if (p.z < -HALF) for (const q of PITS) if (p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1) { f = q.bottom; break; }
   for (const b of nearB(p.x, p.z)) if (p.x + r * .5 > b.x0 && p.x - r * .5 < b.x1 && p.z + r * .5 > b.z0 && p.z - r * .5 < b.z1 && b.y1 <= p.y + .45) f = Math.max(f, b.y1);
   for (const q of ramps) if (p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1) { const h = q.axis === 'z' ? q.y0 + (q.y1 - q.y0) * (p.z - q.z0) / (q.z1 - q.z0) : q.y0 + (q.y1 - q.y0) * (p.x - q.x0) / (q.x1 - q.x0); if (h <= p.y + .5) f = Math.max(f, h); }
   return f;
@@ -924,7 +1198,7 @@ function pushOut(p, r, h) {
     const d0 = p.x + r - b.x0, d1 = b.x1 - (p.x - r), d2 = p.z + r - b.z0, d3 = b.z1 - (p.z - r), m = Math.min(d0, d1, d2, d3);
     if (m === d0) p.x -= d0; else if (m === d1) p.x += d1; else if (m === d2) p.z -= d2; else p.z += d3;
   }
-  p.x = clamp(p.x, -E, E); p.z = clamp(p.z, -E, BEACH.wall + 160);
+  p.x = clamp(p.x, -E, E); p.z = clamp(p.z, ZMIN, BEACH.wall + 160);
 }
 function rayBoxes(o, d, tmax) {
   let best = tmax; const seen = new Set(); RAYHIT.b = null;
@@ -1148,10 +1422,10 @@ function bloodUpdate(dt) {
 // ---- pedestrians on a city-wide pavement graph ----
 const NODES = [], EDGES = [], CROSS = new Set();
 {
-  const id = (i, j, c) => (i * NB + j) * 4 + c, o = 2.2;
-  for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) { const X0 = bx0(i) + o, X1 = bx1(i) - o, Z0 = bx0(j) + o, Z1 = bx1(j) - o; NODES.push([X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]); }
+  const id = (i, j, c) => (i * (NB - JMIN) + j - JMIN) * 4 + c, o = 2.2;
+  for (let i = 0; i < NB; i++) for (let j = JMIN; j < NB; j++) { const X0 = bx0(i) + o, X1 = bx1(i) - o, Z0 = bx0(j) + o, Z1 = bx1(j) - o; NODES.push([X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]); }
   const link = (a, b, cross) => { (EDGES[a] ||= []).push(b); (EDGES[b] ||= []).push(a); if (cross) { CROSS.add(a + ',' + b); CROSS.add(b + ',' + a); } };
-  for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+  for (let i = 0; i < NB; i++) for (let j = JMIN; j < NB; j++) {
     for (let c = 0; c < 4; c++) link(id(i, j, c), id(i, j, (c + 1) % 4));
     if (i + 1 < NB) { link(id(i, j, 1), id(i + 1, j, 0), 1); link(id(i, j, 2), id(i + 1, j, 3), 1); }
     if (j + 1 < NB) { link(id(i, j, 3), id(i, j + 1, 0), 1); link(id(i, j, 2), id(i, j + 1, 1), 1); }
@@ -1598,12 +1872,12 @@ function newCar(role, forceType) {
   const c = { ...m, type, role: r, p: V(), yaw: 0, speed: 0, vel: V(), mode: 'ai', node: [0, 0], d: [1, 0], tgt: V(), phase: 'road', honk: 0, wait: 0 };
   cars.push(c); return c;
 }
-function validDirs(i, j, d) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(q => !(q[0] === -d[0] && q[1] === -d[1]) && i + q[0] >= 0 && i + q[0] <= NB && j + q[1] >= 0 && j + q[1] <= NB); }
+function validDirs(i, j, d) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(q => !(q[0] === -d[0] && q[1] === -d[1]) && i + q[0] >= 0 && i + q[0] <= NB && j + q[1] >= JMIN && j + q[1] <= NB); }
 function setEntry(c) { const [i, j] = c.node, n = nodeC(i + c.d[0], j + c.d[1]), r = rightOf(c.d); c.tgt.set(n.x - c.d[0] * (RH + 4.5) + r[0] * LANE, 0, n.z - c.d[1] * (RH + 4.5) + r[1] * LANE); c.phase = 'road'; }
 function placeCarOnGrid(c, far) {
   const ref = player.car ? player.car.p : player.p;
   for (let t = 0; t < 40; t++) {
-    const i = Math.floor(Math.random() * (NB + 1)), j = Math.floor(Math.random() * (NB + 1)), ds = validDirs(i, j, [9, 9]); if (!ds.length) continue;
+    const i = Math.floor(Math.random() * (NB + 1)), j = JMIN + Math.floor(Math.random() * (NB + 1 - JMIN)), ds = validDirs(i, j, [9, 9]); if (!ds.length) continue;
     c.node = [i, j]; c.d = pickR(ds); const a = nodeC(i, j), r = rightOf(c.d), f = .25 + Math.random() * .5;
     c.p.set(a.x + c.d[0] * CELL * f + r[0] * LANE, 0, a.z + c.d[1] * CELL * f + r[1] * LANE); c.yaw = Math.atan2(c.d[0], c.d[1]);
     const d = c.p.distanceTo(ref); if (t < 35 && (d > 240 || (far && (d < 45 || inView(c.p))))) continue;
@@ -1766,8 +2040,8 @@ function toggleCar() {
   if (best.driver && best.mode === 'ai') startJack(best); else enterCar(best);
 }
 
-function spawnBikes() { for (const [x, y, z, yaw] of [[13.4, CURB, 33, 0], [13.4, CURB, 35, 0], [-30, CURB, BEACH.z0 + 4, Math.PI / 2], [-26, CURB, BEACH.z0 + 4, Math.PI / 2], [MARCOS.door.x + 2.5, CURB, MARCOS.door.z + 7, 0], [PLAZA.top ? PLAZA.top.x + 5 : 40, PLAZA.top ? PLAZA.top.y : CURB, PLAZA.top ? PLAZA.top.z + 4 : 130, Math.PI]]) { const c = newCar('', 'bike'); c.mode = 'parked'; c.lot = true; c.p.set(x, y, z); c.yaw = yaw; c.g.position.copy(c.p); c.g.rotation.y = yaw; } }
-function spawnParked() { spawnBikes(); for (const [x, z, yaw] of PARKED.slice(0, 20)) { const c = newCar(''); c.mode = 'parked'; c.lot = true; c.p.set(x, CURB, z); c.yaw = yaw; c.g.position.copy(c.p); c.g.rotation.y = yaw; } }
+function spawnBikes() { for (const [x, y, z, yaw] of [[-HALF + RH + 30, CURB, JMIN * CELL - HALF + 3 * CELL + 30, 0], [HALF - RH - 30, CURB, -HALF - 40, Math.PI / 2], [HALF - RH - 31.5, CURB, -HALF - 40, Math.PI / 2], [13.4, CURB, 33, 0], [13.4, CURB, 35, 0], [-30, CURB, BEACH.z0 + 4, Math.PI / 2], [-26, CURB, BEACH.z0 + 4, Math.PI / 2], [MARCOS.door.x + 2.5, CURB, MARCOS.door.z + 7, 0], [PLAZA.top ? PLAZA.top.x + 5 : 40, PLAZA.top ? PLAZA.top.y : CURB, PLAZA.top ? PLAZA.top.z + 4 : 130, Math.PI]]) { const c = newCar('', 'bike'); c.mode = 'parked'; c.lot = true; c.p.set(x, y, z); c.yaw = yaw; c.g.position.copy(c.p); c.g.rotation.y = yaw; } }
+function spawnParked() { spawnBikes(); for (const [x, z, yaw] of PARKED.slice(0, 30)) { const c = newCar(''); c.mode = 'parked'; c.lot = true; c.p.set(x, CURB, z); c.yaw = yaw; c.g.position.copy(c.p); c.g.rotation.y = yaw; } }
 
 let AC = null; function ac() { if (!AC) try { AC = new AudioContext(); } catch { } return AC; }
 // ================= sound effects from files (anything without a file is silent) =================
@@ -2019,18 +2293,26 @@ const DISTRICTS = [
   ['Weir End', 'Larkfield', 'Dunmore', 'Slate Row', 'Harrow Docks', 'Breakwater'],
 ];
 DISTRICTS[1] = ['Verian Exit', 'Overpass', 'Saltline', 'Under the Freeway', 'Overpass', 'Meridian Exit']; DISTRICTS[4][1] = 'Meridian Yards'; DISTRICTS[4][2] = 'Marcos Corner'; DISTRICTS[3][4] = 'Market Street'; DISTRICTS[4][3] = 'Halyard Plaza'; DISTRICTS[3][2] = 'Cannery Row'; DISTRICTS[2][3] = 'Wharfside'; DISTRICTS[2][4] = 'Netmakers';
+const NORTHN = [
+  ['Sawgrass Glades', 'Gator Bend', 'Airboat Landing', 'Bayview Towers', 'Bayview Towers', 'Coral Heights'],
+  ['Sunshine Acres', 'Palm Hollow', 'Palm Hollow', 'Coral Plaza', 'Palm Hollow', 'Coral Heights'],
+  ['Canal Row', 'Canal Row', 'Coral Marina', 'Canal Row', 'Canal Row', 'Canal Row'],
+  ['Sunset Motel', 'Neon Mile', 'Neon Mile', 'Neon Flamingo', 'Neon Mile', 'Sunset Gas'],
+];
 const CARNAMES = { sedan: 'Aldane', hatch: 'Pipit', coupe: 'Kestrel', muscle: 'Bruiser', wagon: 'Homestead', suv: 'Tundra', pickup: 'Mule', van: 'Courier', bike: 'Viper' };
 const radar = $('radar'), rctx = radar.getContext('2d'), RR = radar.width / 2;
 const RMAP = (() => {
-  const s = 2, ZM = BEACH.wall + 160, c = document.createElement('canvas'); c.width = E * 2 * s; c.height = (E + ZM) * s; const x = c.getContext('2d'), px = v => (v + E) * s;
-  x.fillStyle = '#2e3a2a'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#2a5a7a'; x.fillRect(0, px(BEACH.wall), c.width, c.height); x.fillStyle = '#d8c494'; x.fillRect(0, px(BEACH.wall), c.width, (SHORE_Z - BEACH.wall) * s); x.fillStyle = '#9a968a'; x.fillRect(0, px(BEACH.z0), c.width, (BEACH.wall - BEACH.z0) * s); if (PLAZA.pier) { const [a, b, z0, z1] = PLAZA.pier; x.fillStyle = '#8a6a44'; x.fillRect(px(a), px(z0), (b - a) * s, (z1 - z0) * s); }
-  x.fillStyle = '#8c8a80'; x.fillRect(px(-HALF - RH), px(-HALF - RH), (HALF + RH) * 2 * s, (HALF + RH) * 2 * s);
-  const col = { freeway: '#4f6e3c', yard: '#5e5d58', marcos: '#4b4a45', city: '#4b4a45', shops: '#4b4a45', apts: '#4b4a45', park: '#4f6e3c', spawn: '#4f6e3c', lot: '#5e5d58', plaza: '#6e6b62', market: '#6e6b62' };
-  for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+  const s = 2, ZM = BEACH.wall + 160, EX = -ZMIN - E, c = document.createElement('canvas'); c.width = E * 2 * s; c.height = (E + EX + ZM) * s; const x = c.getContext('2d'), px = v => (v + E) * s;
+  x.fillStyle = '#2e3a2a'; x.fillRect(0, 0, c.width, c.height); x.translate(0, EX * s);
+  x.fillStyle = '#3e5236'; x.fillRect(0, px(ZMIN), c.width, (JMIN * CELL - HALF - RH - ZMIN) * s); x.fillStyle = '#2a5a7a'; x.fillRect(0, px(BEACH.wall), c.width, c.height); x.fillStyle = '#d8c494'; x.fillRect(0, px(BEACH.wall), c.width, (SHORE_Z - BEACH.wall) * s); x.fillStyle = '#9a968a'; x.fillRect(0, px(BEACH.z0), c.width, (BEACH.wall - BEACH.z0) * s); if (PLAZA.pier) { const [a, b, z0, z1] = PLAZA.pier; x.fillStyle = '#8a6a44'; x.fillRect(px(a), px(z0), (b - a) * s, (z1 - z0) * s); }
+  x.fillStyle = '#8c8a80'; x.fillRect(px(-HALF - RH), px(JMIN * CELL - HALF - RH), (HALF + RH) * 2 * s, (HALF + RH - (JMIN * CELL - HALF - RH)) * s);
+  const col = { swamp: '#4a5a3a', houses: '#5a7a44', canal: '#5a7a44', condos: '#5a5868', hotels: '#6e6a70', club: '#4a3a52', motel: '#5e5d58', gas: '#5e5d58', mall: '#5e5d58', trailers: '#6e6a5a', marina: '#6e6b62', freeway: '#4f6e3c', yard: '#5e5d58', marcos: '#4b4a45', city: '#4b4a45', shops: '#4b4a45', apts: '#4b4a45', park: '#4f6e3c', spawn: '#4f6e3c', lot: '#5e5d58', plaza: '#6e6b62', market: '#6e6b62' };
+  for (let i = 0; i < NB; i++) for (let j = JMIN; j < NB; j++) {
     const t = BLOCKTYPE[i][j]; x.fillStyle = '#6a6860'; x.fillRect(px(bx0(i)), px(bx0(j)), BLK * s, BLK * s);
     x.fillStyle = col[t] || '#4b4a45'; x.fillRect(px(bx0(i) + SW), px(bx0(j) + SW), (BLK - 2 * SW) * s, (BLK - 2 * SW) * s);
   }
   if (FWAY.z0) { x.fillStyle = '#a8a69a'; x.fillRect(px(bx0(0)), px(FWAY.z0), (bx1(NB - 1) - bx0(0)) * s, (FWAY.z1 - FWAY.z0) * s); x.fillStyle = '#e6b422'; x.fillRect(px(bx0(0)), px((FWAY.z0 + FWAY.z1) / 2) - 1, (bx1(NB - 1) - bx0(0)) * s, 2); }
+  for (const q of PITS) { x.fillStyle = q.deep ? '#2a6a8a' : '#3a5a4a'; x.fillRect(px(q.x0), px(q.z0), (q.x1 - q.x0) * s, (q.z1 - q.z0) * s); }
   if (PLAZA.bridge) { x.fillStyle = '#6e6b62'; x.fillRect(px(bx1(3) - SW), px(PLAZA.bridge[0]), (2 * RH + 2 * SW + 1) * s, 4 * s); }
   return c;
 })();
@@ -2049,7 +2331,7 @@ function drawRadar(dt) {
   radarZoom += (clamp(.95 - sp * .014, .52, .95) - radarZoom) * Math.min(1, dt * 2); const S = radarZoom;
   const toR = (x, z) => { const dx = x - o.x, dz = z - o.z; return [RR + (dx * ct - dz * st) * S, RR + (dx * st + dz * ct) * S]; };
   const x = rctx; x.save(); x.clearRect(0, 0, radar.width, radar.height); x.beginPath(); x.arc(RR, RR, RR, 0, 7); x.clip();
-  x.save(); x.translate(RR, RR); x.rotate(th); x.scale(S, S); x.translate(-o.x, -o.z); x.drawImage(RMAP, -E, -E, E * 2, E + BEACH.wall + 160); x.restore();
+  x.save(); x.translate(RR, RR); x.rotate(th); x.scale(S, S); x.translate(-o.x, -o.z); x.drawImage(RMAP, -E, ZMIN, E * 2, BEACH.wall + 160 - ZMIN); x.restore();
   x.fillStyle = 'rgba(20,24,18,.18)'; x.fillRect(0, 0, radar.width, radar.height);
   for (const c of cars) { if (c === P.car || !c.g.visible) continue; const [rx, ry] = toR(c.p.x, c.p.z); if (Math.hypot(rx - RR, ry - RR) > RR - 4) continue; x.fillStyle = c.role === 'police' ? (performance.now() % 500 < 250 ? '#ff3030' : '#3060ff') : '#d8d4c8'; x.fillRect(rx - 2.5, ry - 2.5, 5, 5); x.strokeStyle = '#000'; x.lineWidth = 1; x.strokeRect(rx - 2.5, ry - 2.5, 5, 5); }
   for (const c of CASH) if (c.m.visible) { const [rx, ry] = toR(c.m.position.x, c.m.position.z); x.fillStyle = '#5ee05e'; x.beginPath(); x.arc(rx, ry, 3, 0, 7); x.fill(); }
@@ -2083,8 +2365,8 @@ function hudUpdate(dt) {
   const P = player; P.hurtT -= dt; gameMin = (gameMin + dt) % 1440; dayNight(gameMin);
   $('clock').textContent = String(gameMin / 60 | 0).padStart(2, '0') + ':' + String(gameMin % 60 | 0).padStart(2, '0');
   $('hpfill').style.width = P.hp + '%'; $('hpbar').classList.toggle('low', P.hp < 25 && performance.now() % 600 < 300);
-  const o = P.car ? P.car.p : P.p, i = clamp(Math.floor((o.x + HALF) / CELL), -1, NB), j = clamp(Math.floor((o.z + HALF) / CELL), -1, NB);
-  const name = o.z > HALF ? 'Saltline Beach' : i < 0 || j < 0 || i >= NB || j >= NB ? 'Outskirts' : DISTRICTS[j][i];
+  const o = P.car ? P.car.p : P.p, i = clamp(Math.floor((o.x + HALF) / CELL), -1, NB), j = clamp(Math.floor((o.z + HALF) / CELL), JMIN, NB);
+  const name = o.z > HALF ? 'Saltline Beach' : o.z < JMIN * CELL - HALF - RH ? 'Sawgrass Glades' : i < 0 || i >= NB || j >= NB ? 'Outskirts' : j < 0 ? NORTHN[j - JMIN][i] : DISTRICTS[j][i];
   if (name !== zoneNow) { zoneNow = name; showZone(name); }
   drawRadar(dt);
 }
@@ -2428,7 +2710,7 @@ function copPose(n) {
   else { const h = J.RightHand.getWorldPosition(V()), f = J.RightForeArm.getWorldPosition(V()), d = h.clone().sub(f).normalize(); gun.position.copy(h).addScaledVector(d, .05); gun.lookAt(gun.position.clone().add(d)); }
 }
 // ---- pursuit cars ----
-const roadIdx = v => clamp(Math.round((v + HALF) / CELL), 0, NB);
+const roadIdx = v => clamp(Math.round((v + HALF) / CELL), 0, NB), roadIdxZ = v => clamp(Math.round((v + HALF) / CELL), JMIN, NB);
 function spawnPursuit(roadblock) {
   if (copsOnFoot().length + cars.filter(c => c.pursuit && !c.deployed).length * 2 > 18) return null;
   const P = player, ref = P.car ? P.car.p : P.p;
@@ -2443,9 +2725,9 @@ function placeRoadblock() {
   const P = player, C = P.car; if (!C || Math.abs(C.speed) < 8) return;
   const fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), alongX = Math.abs(fx) > Math.abs(fz);
   // the junction ahead, then park two cruisers across the road just before it
-  let i = roadIdx(C.p.x), j = roadIdx(C.p.z); const s = Math.sign(alongX ? fx : fz) || 1;
-  if (alongX) i = clamp(i + s * (Math.sign(rc(i) - C.p.x) === s ? 1 : 2), 0, NB); else j = clamp(j + s * (Math.sign(rc(j) - C.p.z) === s ? 1 : 2), 0, NB);
-  const jx = rc(i), jz = rc(j), bx = alongX ? jx - s * (RH + 4) : rc(roadIdx(C.p.x)), bz = alongX ? rc(roadIdx(C.p.z)) : jz - s * (RH + 4);
+  let i = roadIdx(C.p.x), j = roadIdxZ(C.p.z); const s = Math.sign(alongX ? fx : fz) || 1;
+  if (alongX) i = clamp(i + s * (Math.sign(rc(i) - C.p.x) === s ? 1 : 2), 0, NB); else j = clamp(j + s * (Math.sign(rc(j) - C.p.z) === s ? 1 : 2), JMIN, NB);
+  const jx = rc(i), jz = rc(j), bx = alongX ? jx - s * (RH + 4) : rc(roadIdx(C.p.x)), bz = alongX ? rc(roadIdxZ(C.p.z)) : jz - s * (RH + 4);
   if (Math.hypot(bx - C.p.x, bz - C.p.z) < 45 || Math.hypot(bx - C.p.x, bz - C.p.z) > 140) return;
   for (const off of [-2.6, 2.6]) { const c = spawnPursuit(true); if (!c) return; c.p.set(bx + (alongX ? 0 : off), 0, bz + (alongX ? off : 0)); c.yaw = alongX ? (off > 0 ? .5 : -.5) : Math.PI / 2 + (off > 0 ? .5 : -.5); c.g.position.copy(c.p); deploy(c); }
 }
@@ -2462,12 +2744,12 @@ function pursuitDrive(c, dt, Tover) {
   let tx, tz, corner = false;
   if (direct) { const lead = PC ? clamp(d / 25, 0, 1.4) : 0; tx = T.x + (PC ? Math.sin(PC.yaw) * PC.speed * lead : 0); tz = T.z + (PC ? Math.cos(PC.yaw) * PC.speed * lead : 0); }
   else {
-    const ci = roadIdx(c.p.x), cj = roadIdx(c.p.z), ti = roadIdx(T.x), tj = roadIdx(T.z), onX = Math.abs(c.p.z - rc(cj)) < RH + 1, onZ = Math.abs(c.p.x - rc(ci)) < RH + 1;
+    const ci = roadIdx(c.p.x), cj = roadIdxZ(c.p.z), ti = roadIdx(T.x), tj = roadIdxZ(T.z), onX = Math.abs(c.p.z - rc(cj)) < RH + 1, onZ = Math.abs(c.p.x - rc(ci)) < RH + 1;
     if (onX && onZ) { const key = ci + ',' + cj; if (c.lastNode !== key) { c.lastNode = key; const ex = Math.abs(rc(ti) - c.p.x), ez = Math.abs(rc(tj) - c.p.z); c.axis = (ti !== ci && (ex >= ez || tj === cj)) ? 'x' : (tj !== cj ? 'z' : (Math.abs(T.x - c.p.x) > Math.abs(T.z - c.p.z) ? 'x' : 'z')); c.dirS = c.axis === 'x' ? Math.sign((ti !== ci ? rc(ti) : T.x) - c.p.x) || 1 : Math.sign((tj !== cj ? rc(tj) : T.z) - c.p.z) || 1; } }
     else { c.axis = onX ? 'x' : 'z'; if (!c.dirS || c.axisWas !== c.axis) c.dirS = c.axis === 'x' ? Math.sign(Math.sin(c.yaw)) || 1 : Math.sign(Math.cos(c.yaw)) || 1; const goal = c.axis === 'x' ? (ti !== ci ? rc(ti) : T.x) : (tj !== cj ? rc(tj) : T.z); const cur = c.axis === 'x' ? c.p.x : c.p.z; if (Math.abs(goal - cur) > 4) c.dirS = Math.sign(goal - cur); }
     c.axisWas = c.axis; const s = c.dirS, lane = LANE * .7;
     if (c.axis === 'x') { tx = c.p.x + s * 16; tz = rc(cj) + (s > 0 ? lane : -lane); const nx = rc(clamp(ci + (Math.sign(rc(ci) - c.p.x) === s ? 0 : s), 0, NB)); corner = Math.abs(nx - c.p.x) < 16 && (ti !== roadIdx(nx) || Math.abs(T.z - c.p.z) > 30); }
-    else { tz = c.p.z + s * 16; tx = rc(ci) + (s > 0 ? -lane : lane); const nz = rc(clamp(cj + (Math.sign(rc(cj) - c.p.z) === s ? 0 : s), 0, NB)); corner = Math.abs(nz - c.p.z) < 16 && (tj !== roadIdx(nz) || Math.abs(T.x - c.p.x) > 30); }
+    else { tz = c.p.z + s * 16; tx = rc(ci) + (s > 0 ? -lane : lane); const nz = rc(clamp(cj + (Math.sign(rc(cj) - c.p.z) === s ? 0 : s), JMIN, NB)); corner = Math.abs(nz - c.p.z) < 16 && (tj !== roadIdx(nz) || Math.abs(T.x - c.p.x) > 30); }
   }
   let dy = Math.atan2(tx - c.p.x, tz - c.p.z) - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   const top = 31 + (d > 70 ? 8 : d > 40 ? 3 : 0);
@@ -2527,6 +2809,24 @@ const seaTex = (() => { const c = document.createElement('canvas'); c.width = c.
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(3200, 2400).rotateX(-Math.PI / 2).translate(0, WATER_Y, BEACH.wall + 1200), new THREE.MeshPhongMaterial({ map: seaTex, color: 0xc8ecff, shininess: 90, specular: 0x9ab8c0, transparent: true, opacity: .88, depthWrite: false })); sea.renderOrder = 1; scene.add(sea);
 const foamTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d'); x.clearRect(0, 0, 256, 32); for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(255,255,255,${Math.random() * .7})`; x.beginPath(); x.arc(Math.random() * 256, 8 + Math.random() * 16, 1 + Math.random() * 2.5, 0, 7); x.fill(); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(60, 1); return t; })();
 const foam = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3.5).rotateX(-Math.PI / 2).translate(0, WATER_Y + .03, SHORE_Z + .6), new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false, opacity: .8 })); foam.renderOrder = 2; scene.add(foam);
+
+// ---- Coral Reach water: deep canals pull you out onto the bank, the swamp drags at tyres ----
+const pitAt = (x, z) => { if (z > -HALF) return null; for (const q of PITS) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return q; return null; };
+let wetT = 0;
+function coralUpdate(dt) {
+  const P = player; wetT -= dt;
+  if (!P.car) {
+    const q = pitAt(P.p.x, P.p.z);
+    if (q && P.p.y < q.water && wetT <= 0 && P.p.y > q.water - .6) { sfx('water', .6, P.p); wetT = 1.2; }
+    if (q && q.deep && P.p.y < q.water - 1.05) { const zb = P.p.z < (q.z0 + q.z1) / 2 ? q.z0 - 1.6 : q.z1 + 1.6; P.p.set(clamp(P.p.x, q.x0 + 2, q.x1 - 2), CURB + .05, zb); P.v.set(0, 0, 0); P.air = false; sfx('water', .9, P.p); }
+  } else {
+    const c = P.car, q = pitAt(c.p.x, c.p.z);
+    if (q && c.p.y < q.water + .2 && wetT <= 0) { sfx('water', .8, c.p); wetT = 1; }
+    if (q && !q.deep && c.p.y < .05 && Math.abs(c.speed) > 7) c.speed *= Math.max(0, 1 - dt * 1.8);
+    if (q && q.deep && c.p.y < q.water - .7) { const west = Math.abs(c.p.x - q.X0) < Math.abs(c.p.x - q.X1); c.p.set(west ? q.X0 - RH + 3 : q.X1 + RH - 3, 0, (q.z0 + q.z1) / 2); c.yaw = west ? 0 : Math.PI; c.speed = 0; c.vy = 0; c.vel.set(0, 0, 0); c.g.position.copy(c.p); sfx('water', 1, c.p); }
+  }
+  for (const n of people) if (n.p.z < -HALF && n.state !== 'driving' && n.p.y < -1.2) { const q = pitAt(n.p.x, n.p.z); if (q && q.deep) placePerson(n, true); }
+}
 function beachUpdate(dt) {
   seaTex.offset.x += dt * .004; seaTex.offset.y += dt * .012; foamTex.offset.x += dt * .02; const w = Math.sin(performance.now() / 1300); foam.position.z = w * 1.4; foam.material.opacity = .55 + w * .25;
   const P = player;
@@ -2814,7 +3114,7 @@ function draw() {
   quad.material = copyMat; copyMat.uniforms.t.value = rtA.texture; renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   [rtA, rtB] = [rtB, rtA];
 }
-function tick() { const dt = Math.min(clock.getDelta(), 1 / 20) * (wheelOpen ? .25 : 1); staffUpdate(dt); driversUpdate(); peopleUpdate(dt); carsUpdate(dt); bloodUpdate(dt); if (playing) { update(dt); oilUpdate(dt); detailsUpdate(dt); policeUpdate(dt); rampageUpdate(dt); beachUpdate(dt); hudUpdate(dt); } else { if (mixer) mixer.update(dt); const t = performance.now() / 9000; camera.position.set(player.p.x + Math.sin(t) * 6, 2.2, player.p.z + Math.cos(t) * 6); camera.lookAt(player.p.x, 1.1, player.p.z); rig.position.copy(player.p); rig.rotation.y = player.yaw; sun.position.copy(player.p).addScaledVector(SUN_DIR, 60); sun.target.position.copy(player.p); } blob.position.set(player.p.x, floorAt(player.p, .3) + .02, player.p.z); blob.visible = !player.dead && !player.car && player.pose !== 'Sleeping_Idle'; draw(); }
+function tick() { const dt = Math.min(clock.getDelta(), 1 / 20) * (wheelOpen ? .25 : 1); staffUpdate(dt); driversUpdate(); peopleUpdate(dt); carsUpdate(dt); bloodUpdate(dt); if (playing) { update(dt); oilUpdate(dt); detailsUpdate(dt); policeUpdate(dt); rampageUpdate(dt); beachUpdate(dt); coralUpdate(dt); hudUpdate(dt); } else { if (mixer) mixer.update(dt); const t = performance.now() / 9000; camera.position.set(player.p.x + Math.sin(t) * 6, 2.2, player.p.z + Math.cos(t) * 6); camera.lookAt(player.p.x, 1.1, player.p.z); rig.position.copy(player.p); rig.rotation.y = player.yaw; sun.position.copy(player.p).addScaledVector(SUN_DIR, 60); sun.target.position.copy(player.p); } blob.position.set(player.p.x, floorAt(player.p, .3) + .02, player.p.z); blob.visible = !player.dead && !player.car && player.pose !== 'Sleeping_Idle'; draw(); }
 renderer.setAnimationLoop(tick);
 $('play').addEventListener('click', () => { $('title').hidden = true; $('help').style.display = 'none'; $('helptag').style.display = 'block'; $('radar').style.display = 'block'; $('cross').style.display = 'block'; $('hud').style.display = 'block'; hud(); playing = true; lock(); });
 buildWheel(); hud();
