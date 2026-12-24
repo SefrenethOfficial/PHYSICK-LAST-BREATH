@@ -177,7 +177,7 @@ const P = Object.assign({}, DEF);
 const TORQUE = [[800, 180], [1500, 260], [2500, 330], [3500, 385], [4500, 410], [5500, 400], [6500, 355], [7200, 280]];
 const GEARS = [3.65, 2.25, 1.55, 1.15, .88], FINAL = 3.7, RGEAR = 3.4, IDLE = 900, REDLINE = 7000;
 function engineTorque(rpm) { if (rpm <= TORQUE[0][0]) return TORQUE[0][1] * rpm / TORQUE[0][0]; for (let i = 1; i < TORQUE.length; i++) if (rpm <= TORQUE[i][0]) { const [r0, t0] = TORQUE[i - 1], [r1, t1] = TORQUE[i]; return lerp(t0, t1, (rpm - r0) / (r1 - r0)); } return 0; }
-const CAR = { L: 4.9, W: 1.8, H: .56, wheelbase: 2.85, track: 1.48, r: .33, wheelMass: 20, hardY: .12, maxTravel: .26 };
+const CAR = { L: 4.9, W: 1.8, H: .56, wheelbase: 2.85, track: 1.6, r: .33, wheelMass: 20, hardY: .12, maxTravel: .26 };
 const car = { body: null, wheels: [], gear: 1, auto: true, tc: true, tcCut: 0, rpm: IDLE, shiftT: 0, drive: 'rwd', steer: 0, throttle: 0, brake: 0, hb: 0, reverse: false, accel: V3(), lastVel: V3(), airT: 0 };
 const carGroup = new THREE.Group(); scene.add(carGroup);
 // ============================================================ car body: a panelled hull that crumples
@@ -191,7 +191,7 @@ function planW(z) { const B = BODY, e = B.L / 2 - Math.abs(z); return B.W * (e <
 function roofW(z) { return BODY.W * .76; }
 function section(z) {
   const B = BODY, w = planW(z), belt = beltAt(z), roof = roofAt(z), wr = Math.min(roofW(z), w * .95), g = roof - belt;
-  const pts = [[0, B.floor, 0], [w * .86, B.floor, 0], [w, B.floor + .07, 1], [w, B.rocker, 1], [w, B.crease, 1], [w, belt - .12, 1], [w, belt, 1]];
+  const pts = [[0, B.floor, 0], [w * .48, B.floor, 0], [w * .86, B.floor, 0], [w, B.floor + .07, 1], [w, B.rocker, 1], [w, B.crease, 1], [w, belt - .12, 1], [w, belt, 1]];
   if (g > .012) pts.push([lerp(w, wr, .33), belt + g * .33, 2], [lerp(w, wr, .66), belt + g * .66, 2], [wr, roof, 2], [wr * .9, roof, 3]); else pts.push([w, belt, 2], [w, belt, 2], [w, belt, 2], [w * .9, belt, 3]);
   pts.push([wr * .45, roof, 3], [0, roof, 3]);
   return pts;
@@ -224,7 +224,7 @@ function buildHull() {
   const NZ = 64, zs = []; for (let i = 0; i <= NZ; i++) zs.push(-BODY.L / 2 + .001 + (BODY.L - .002) * i / NZ);
   const rings = zs.map(z => { const half = section(z); const full = []; for (let k = half.length - 1; k >= 0; k--) full.push([half[k][0], half[k][1], half[k][2], z, false]); for (let k = 1; k < half.length; k++) full.push([-half[k][0], half[k][1], half[k][2], z, false]);
     // round wheel arches: vertices inside an arch circle are moved onto its edge, so the opening is a clean curve with no gaps
-    for (const v of full) { if (v[2] > 1 || Math.abs(v[0]) < BODY.W * .7) continue; for (const cz of [BODY.wheelZ, -BODY.wheelZ]) { const dz = v[3] - cz, dy = v[1] - BODY.wheelY, h = Math.hypot(dz, dy), R = BODY.archR; if (h >= R) continue; v[4] = true;
+    for (const v of full) { if (v[2] > 1 || Math.abs(v[0]) < BODY.W * .45) continue; for (const cz of [BODY.wheelZ, -BODY.wheelZ]) { const dz = v[3] - cz, dy = v[1] - BODY.wheelY, h = Math.hypot(dz, dy), R = BODY.archR; if (h >= R) continue; v[4] = true;
       if (dy > 0) { const k = R / Math.max(h, 1e-6); v[3] = cz + dz * k; v[1] = BODY.wheelY + dy * k; } else v[3] = cz + (dz >= 0 ? 1 : -1) * Math.sqrt(R * R - dy * dy); } }
     return full; }); // left (+x) first, then right
   const NV = rings[0].length, acc = {};
