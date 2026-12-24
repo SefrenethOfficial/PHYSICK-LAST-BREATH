@@ -372,8 +372,10 @@ function vehicleStep(dt) {
   _up.set(0, 1, 0).applyQuaternion(_q); _fw.set(0, 0, 1).applyQuaternion(_q); _rt.set(1, 0, 0).applyQuaternion(_q);
   const vel = V3(lv.x, lv.y, lv.z), speedF = vel.dot(_fw), speed = vel.length();
   // steering: speed-sensitive limit, rate-limited, ackermann
-  const lock = P.steerMax * Math.PI / 180, aMax = 9.81 * P.grip * SA.tractionMult, v2s = Math.max(speedF * speedF, 1), steerLim = car.grounded === false ? lock : Math.min(lock, Math.atan(1.35 * aMax * CAR.wheelbase / v2s)), target = car.steer * steerLim;
-  car.steerA = lerp(car.steerA || 0, target, 1 - Math.exp(-dt * SA.steerIn));
+  const lock = P.steerMax * Math.PI / 180, aMax = 9.81 * P.grip * SA.tractionMult, v2s = Math.max(speedF * speedF, 1), steerLim = car.grounded === false ? lock : Math.min(lock, Math.atan(1.0 * aMax * CAR.wheelbase / v2s)), target = car.steer * steerLim;
+  car.steerA = lerp(car.steerA || 0, target, 1 - Math.exp(-dt * (Math.abs(target) < Math.abs(car.steerA || 0) ? 14 : SA.steerIn)));
+  // settle the yaw: strongly when the stick is centred, a little always, so the car straightens when you let go
+  if (car.grounded !== false) { const yawRate = av.x * _up.x + av.y * _up.y + av.z * _up.z, k = (Math.abs(car.steer) < .15 ? 4.5 : .8) * (car.hb ? .2 : 1), Iy = P.mass / 12 * (CAR.W * CAR.W + CAR.L * CAR.L) * 1.1, Ty = -yawRate * Iy * k; b.addTorque({ x: _up.x * Ty, y: _up.y * Ty, z: _up.z * Ty }, true); }
   const d = car.steerA; let dL = d, dR = d; if (Math.abs(d) > 1e-4) { const Rr = CAR.wheelbase / Math.tan(Math.abs(d)); const inner = Math.atan(CAR.wheelbase / (Rr - CAR.track / 2)), outer = Math.atan(CAR.wheelbase / (Rr + CAR.track / 2)); if (d > 0) { dL = inner; dR = outer; } else { dL = -outer; dR = -inner; } }
   // engine & gearbox
   const driven = car.wheels.filter(w => car.drive === 'awd' || (car.drive === 'fwd') === w.front);
@@ -421,7 +423,7 @@ function vehicleStep(dt) {
     if (!w.grounded) { const Iw = .5 * CAR.wheelMass * CAR.r * CAR.r; w.w += (T / CAR.r * CAR.r - Math.sign(w.w) * Math.min(brakeF * CAR.r, Math.abs(w.w) * Iw / dt) - w.w * .4) / Iw * dt; w.slip = 0; w.Fx = w.Fy = 0; continue; }
     const q2 = _q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), w.steer)); w.fwd.set(0, 0, 1).applyQuaternion(q2); w.fwd.addScaledVector(w.n, -w.fwd.dot(w.n)).normalize(); w.side.crossVectors(w.n, w.fwd).normalize();
     _v.set(av.x, av.y, av.z).cross(_tmp.copy(w.cp).sub(_com)).add(vel); const vLong = _v.dot(w.fwd), vLat = _v.dot(w.side);
-    const Fz = w.load, mEff = Fz / 9.81, A = Fz * P.grip * SA.tractionMult * (!w.front && car.hb ? .55 : 1);
+    const Fz = w.load, mEff = Fz / 9.81, A = Fz * P.grip * SA.tractionMult * (w.front ? 1 : car.hb ? .55 : 1.15);
     // demand: sideways grip kills lateral speed over a short time constant; longitudinal from the engine and brakes
     let Fy = -mEff * vLat / SA.latTau; const latCap = mEff * Math.abs(vLat) / dt; if (Math.abs(Fy) > latCap) Fy = Math.sign(Fy) * latCap;
     let Fx = T / CAR.r; if (brakeF > 0) { const stop = mEff * Math.abs(vLong) / dt; Fx -= Math.sign(vLong || 1) * Math.min(brakeF, stop + 50); }
