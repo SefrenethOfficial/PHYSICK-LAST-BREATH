@@ -74,6 +74,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
 document.body.appendChild(renderer.domElement);
+const _ckv = new THREE.Vector3();
+{ const K = THREE.ShaderChunk, a = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', i = K.lights_fragment_begin.indexOf(a); // the first one is the point-light loop: skip the shading maths for pixels a lamp does not reach
+  if (i > 0 && i < K.lights_fragment_begin.indexOf('NUM_SPOT_LIGHTS')) K.lights_fragment_begin = K.lights_fragment_begin.slice(0, i) + 'if ( directLight.visible ) ' + K.lights_fragment_begin.slice(i); }
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe0ad84); scene.fog = new THREE.Fog(0xdcab86, 140, 900);
 { // smoggy late-afternoon sky: blue overhead fading into a warm haze at the horizon
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#3c5788'); g.addColorStop(.2, '#7582a8'); g.addColorStop(.34, '#c59a92'); g.addColorStop(.45, '#eeb27c'); g.addColorStop(.5, '#e8ad80'); g.addColorStop(1, '#e0ad84'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
@@ -93,6 +96,22 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 
 // ============================================================ physics world
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); world.timestep = 1 / 120;
+// ---- streaming: the physics engine pays for every collider on every step, near or far, so only what is around you is switched on
+const STREAM = { cells: new Map(), fx: 1e9, fz: 1e9, RS: 110, RD: 85, t: 0, t2: 0, n: 0 }, CHUNKS = [];
+{ const mk = world.createCollider.bind(world); world.createCollider = (d, p) => { const c = mk(d, p); if (p && p.isFixed() && c.shapeType() !== 7) streamAdd(c); return c; }; }
+function streamAdd(c) { const t = c.translation(), st = c.shapeType(); let r = 2;
+  if (st === 1) { const h = c.halfExtents(); r = Math.hypot(h.x, h.y, h.z); } else if (st === 10) r = Math.hypot(c.halfHeight(), c.radius()); else if (st === 9) { const v = c.vertices(); r = 0; for (let i = 0; i < v.length; i += 3) r = Math.max(r, Math.hypot(v[i], v[i + 1], v[i + 2])); }
+  const ci = Math.floor(t.x / 32), cj = Math.floor(t.z / 32), k = ci * 4096 + cj; let cell = STREAM.cells.get(k); if (!cell) STREAM.cells.set(k, cell = { x: (ci + .5) * 32, z: (cj + .5) * 32, r: 0, list: [], on: true });
+  cell.r = Math.max(cell.r, r); cell.list.push(c); STREAM.n++; if (!cell.on) c.setEnabled(false); }
+function streamStep(force) { // buildings, walls, trees: on within RS of you
+  const f = herePos(); if (!force && Math.abs(f.x - STREAM.fx) + Math.abs(f.z - STREAM.fz) < 8) return; STREAM.fx = f.x; STREAM.fz = f.z;
+  for (const c of STREAM.cells.values()) { const want = Math.hypot(c.x - f.x, c.z - f.z) - c.r - 23 < (c.on ? STREAM.RS + 20 : STREAM.RS); if (want === c.on) continue; c.on = want; for (let i = c.list.length - 1; i >= 0; i--) { const k = c.list[i]; if (k.isValid()) k.setEnabled(want); else c.list.splice(i, 1); } } }
+function streamBodies() { // loose things (parked cars, props, shop stock, bodies): frozen where they are until you come within RD
+  const f = herePos(), RD = STREAM.RD; world.bodies.forEach(b => { if (!b.isDynamic()) return; const u = b.userData, t = b.translation(), en = b.isEnabled(); let want = Math.hypot(t.x - f.x, t.z - f.z) < (en ? RD + 20 : RD);
+    if (u) { if (u.car) want = want || PL.mode !== 'foot'; else if (u.tcar) want = want || u.tcar.mode === 'drive'; else if (u.npc) { if (u.npc.dead) want = want || u.npc.deadT < 8; else return; } }
+    if (want !== en) b.setEnabled(want); }); }
+function chunkTick() { if (STREAM.t2++ % 10 === 0) chunkCull(); }
+function chunkCull() { const c = camera.getWorldPosition(_ckv); for (const k of CHUNKS) k.m.visible = Math.hypot(k.x - c.x, k.z - c.z) - k.r < k.far; } // past 900 m the haze hides everything but outlines against the sky, so only tall blocks and trees are kept out there
 const bodies = []; // { body, mesh }
 function trackBody(body, mesh) { bodies.push({ body, mesh }); scene.add(mesh); return body; }
 function syncBodies() { for (const b of bodies) { const t = b.body.translation(), r = b.body.rotation(); b.mesh.position.set(t.x, t.y, t.z); b.mesh.quaternion.set(r.x, r.y, r.z, r.w); } }
@@ -188,10 +207,10 @@ const RAIL = { y: 19, S: [], len: 0, step: 0, stops: [], stations: [] };
   for (let i = 0; i < n; i++) { const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); RAIL.S.push({ x: a.x, z: a.z, tx: dx / l, tz: dz / l, l, y: 19, g: 0, gy: 3 + (vnoise(a.x * .004 + 7, a.z * .004 + 3) - .5) * 4 }); }
   for (const [x, z, name] of [[40, 22, 'BOULEVARD'], [20, -266, 'THE HEIGHTS'], [1480, -292, 'DOWNTOWN'], [325, 1620, 'VICE BEACH'], [-420, 800, 'COUNTY HALT']]) { let bi = 0, bd = 1e9; RAIL.S.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; bi = i; } }); RAIL.stations.push({ i: bi, name }); RAIL.stops.push(bi * RAIL.step + 15.2); } }
 const RGRID = new Map(), RC = 20;
-for (const r of ROADS) for (const s of r.S) { const k = Math.floor(s.x / RC) + ',' + Math.floor(s.z / RC); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(s); }
+for (const r of ROADS) for (const s of r.S) { const k = Math.floor(s.x / RC) * 4096 + Math.floor(s.z / RC); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(s); }
 function nearRoad(x, z) { // distance to the nearest road edge, and that road sample
   const ci = Math.floor(x / RC), cj = Math.floor(z / RC); let best = 1e9, bs = null;
-  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const L = RGRID.get(i + ',' + j); if (!L) continue; for (const s of L) { const d = Math.hypot(s.x - x, s.z - z) - s.r.w / 2; if (d < best) { best = d; bs = s; } } }
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const L = RGRID.get(i * 4096 + j); if (!L) continue; for (const s of L) { const d = Math.hypot(s.x - x, s.z - z) - s.r.w / 2; if (d < best) { best = d; bs = s; } } }
   return bs ? { d: best, s: bs } : null;
 }
 const PADS = []; // level building plots: [x, z, cos, sin, half width, half depth, height, reach]
@@ -203,7 +222,7 @@ function roadH(x, z) {
   const s = n.s, dot = (x - s.x) * s.tx + (z - s.z) * s.tz, nb = s.r.S[s.i + (dot >= 0 ? 1 : -1)] || s, hh = lerp(s.h, nb.h, clamp(Math.abs(dot) / s.r.step, 0, 1));
   return raw + (hh - raw) * m;
 }
-function otherRoad(x, z, r) { const ci = Math.floor(x / RC), cj = Math.floor(z / RC); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const L = RGRID.get(i + ',' + j); if (L) for (const q of L) if (q.r !== r && Math.hypot(q.x - x, q.z - z) < q.r.w / 2 + 1.2) return true; } return false; }
+function otherRoad(x, z, r) { const ci = Math.floor(x / RC), cj = Math.floor(z / RC); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const L = RGRID.get(i * 4096 + j); if (L) for (const q of L) if (q.r !== r && Math.hypot(q.x - x, q.z - z) < q.r.w / 2 + 1.2) return true; } return false; }
 function groundH(x, z) { const n = nearRoad(x, z); if (n && n.d < 3.2 && n.s.br) return n.s.h; return terrainH(x, z); } // the surface you stand or drive on: land, or a bridge deck
 // the ground is one big painted map: grass, lawns, driveways, footpaths, roads and road lines
 const GCV = document.createElement('canvas'); GCV.width = GCV.height = 4096; const G2 = GCV.getContext('2d'), GK = 4096 / TER.size, gpx = v => (v + HALF) * GK;
@@ -246,13 +265,16 @@ function buildCounty() {
   // woods and scattered trees, drawn as instances
   let sd = 9137; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, T = [];
   for (let k = 0; k < 60000 && T.length < 5200; k++) { const x = x0 + 20 + R() * (size - 40), z = z0 + 20 + R() * (size - 40); if (inF(x, z, 3)) continue; if (R() > (vnoise(x * .005 + 50, z * .005 + 20) > .56 ? .9 : .05)) continue; const f = fieldAt(x, z); if (f && f < 4) continue; if (hwyNear(x, z)[0] < 15) continue; const nr = nearRoad(x, z); if (nr && nr.d < 6) continue; const h = terrainH(x, z); if (h < 2.2) continue; T.push([x, h, z, .8 + R() * .7, h > 15 || R() < .3, R()]); }
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, .26, 1, 5), new THREE.MeshStandardMaterial({ color: 0x5c4a38, roughness: 1 }), T.length), np = T.filter(t => t[4]).length, round = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), T.length - np), pine = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), np);
-  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), ax = V3(0, 1, 0); let ir = 0, ip = 0;
-  T.forEach(([x, y, z, sc, isPine, r], k) => { const th = (isPine ? 1.6 : 2.6) * sc; trunk.setMatrixAt(k, M4.compose(V3(x, y + th / 2 - .2, z), Q.setFromAxisAngle(ax, 0), V3(sc * 1.2, th + .4, sc * 1.2)));
+  // trees are drawn in tiles, so the ones behind you or lost in the haze are skipped
+  const TG = [new THREE.CylinderGeometry(.16, .26, 1, 5), new THREE.IcosahedronGeometry(1, 0), new THREE.ConeGeometry(1, 1, 6)], TM = [new THREE.MeshStandardMaterial({ color: 0x5c4a38, roughness: 1 }), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true })];
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), ax = V3(0, 1, 0), tiles = new Map(); for (const t of T) { const k = Math.floor(t[0] / 350) * 4096 + Math.floor(t[2] / 350); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
+  for (const L of tiles.values()) { const np = L.filter(t => t[4]).length, trunk = new THREE.InstancedMesh(TG[0], TM[0], L.length), round = L.length - np ? new THREE.InstancedMesh(TG[1], TM[1], L.length - np) : null, pine = np ? new THREE.InstancedMesh(TG[2], TM[2], np) : null; let ir = 0, ip = 0;
+  L.forEach(([x, y, z, sc, isPine, r], k) => { const th = (isPine ? 1.6 : 2.6) * sc; trunk.setMatrixAt(k, M4.compose(V3(x, y + th / 2 - .2, z), Q.setFromAxisAngle(ax, 0), V3(sc * 1.2, th + .4, sc * 1.2)));
     if (isPine) { pine.setMatrixAt(ip, M4.compose(V3(x, y + th + 3.4 * sc, z), Q.setFromAxisAngle(ax, r * 6), V3(2.1 * sc, 7.2 * sc, 2.1 * sc))); pine.setColorAt(ip++, c.setHex(0x2f4a2c).lerp(_kc.setHex(0x41603a), r)); }
     else { round.setMatrixAt(ir, M4.compose(V3(x, y + th + 1.5 * sc, z), Q.setFromAxisAngle(ax, r * 6), V3(2.6 * sc, 2.2 * sc, 2.6 * sc))); round.setColorAt(ir++, c.setHex(0x44602f).lerp(_kc.setHex(0x6a8a3e), r)); }
     world.createCollider(RAPIER.ColliderDesc.cylinder(1.6, .3 * sc).setTranslation(x, y + 1.6, z), cityRB); });
-  for (const im of [trunk, round, pine]) { im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; scene.add(im); } CTY.trees = T.length;
+  for (const im of [trunk, round, pine]) if (im) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); const b = im.boundingSphere; scene.add(im); CHUNKS.push({ m: im, x: b.center.x, z: b.center.z, r: b.radius, far: 1700 }); } }
+  CTY.trees = T.length;
 }
 function buildZones() { for (const Z of ZONES) { const S = Z.hs * 2, n = Math.round(S / 4), st = S / n, hf = new Float32Array((n + 1) * (n + 1)), geo = new THREE.PlaneGeometry(S, S, n, n); geo.rotateX(-Math.PI / 2); const pos = geo.attributes.position, uv = geo.attributes.uv, beach = Z.name === 'beach';
     const zh = (x, z) => { x = clamp(x, Z.x - Z.hs + .05, Z.x + Z.hs - .05); z = clamp(z, Z.z - Z.hs + .05, Z.z + Z.hs - .05); const nr = nearRoad(x, z); return terrainH(x, z) - (nr && nr.d < 3.6 ? .16 : 0); }; // the ground sits just under the road decks
@@ -687,10 +709,15 @@ for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15
     { vLit = lit * 2.0; vMat = matId; vHg = position.y - by; float c = cos(yaw), s = sin(yaw); vLp = vec3(position.x * c - position.z * s, position.y, position.x * s + position.z * c); vLn = vec3(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c); }`);
     sh.fragmentShader = 'varying vec3 vLit; uniform sampler2D tS, tR, tW, tB, tD, tG, tN, tF; uniform vec3 aS, aR, aW, aB, aD, aG, aF; float gLit; varying float vMat; varying float vHg; varying vec3 vLp; varying vec3 vLn;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { vec3 an = abs(vLn); vec2 tuv = an.y > 0.5 ? (an.x > an.z ? vLp.zx : vLp.xz) : (an.x > an.z ? vLp.zy : vLp.xy);
-      vec3 dS = texture2D(tS, tuv / 2.6).rgb / aS, dR = texture2D(tR, tuv / 1.7).rgb / aR, dW = texture2D(tW, tuv / vec2(2.4, 1.6)).rgb / aW;
-      vec3 dB = texture2D(tB, tuv / 1.3).rgb / aB, dD = texture2D(tD, tuv / 1.4).rgb / aD, dG = texture2D(tG, tuv / 2.0).rgb / aG;
-      vec4 fT = texture2D(tF, tuv / 12.0); bool fac = vMat > 6.5 && vMat < 8.5; gLit = fac && an.y < 0.5 ? smoothstep(0.6, 0.85, fT.r) * (1.0 - smoothstep(0.38, 0.55, fT.b)) : 0.0;
-      vec3 d = vMat > 8.5 ? vec3(1.0) : fac ? (an.y < 0.5 ? fT.rgb / aF : vec3(0.75)) : vMat > 5.5 ? dG : vMat > 4.5 ? dD : vMat > 3.5 ? dB : vMat > 2.5 ? dW : vMat > 1.5 ? dR : vMat > 0.5 ? dS : vec3(1.0);
+      vec2 gx = dFdx(tuv), gy = dFdy(tuv); vec3 d = vec3(1.0); gLit = 0.0; bool fac = vMat > 6.5 && vMat < 8.5; // only the surface this wall is made of is looked up
+      if (vMat > 8.5) { }
+      else if (fac) { if (an.y < 0.5) { vec4 fT = textureGrad(tF, tuv / 12.0, gx / 12.0, gy / 12.0); gLit = smoothstep(0.6, 0.85, fT.r) * (1.0 - smoothstep(0.38, 0.55, fT.b)); d = fT.rgb / aF; } else d = vec3(0.75); }
+      else if (vMat > 5.5) d = textureGrad(tG, tuv / 2.0, gx / 2.0, gy / 2.0).rgb / aG;
+      else if (vMat > 4.5) d = textureGrad(tD, tuv / 1.4, gx / 1.4, gy / 1.4).rgb / aD;
+      else if (vMat > 3.5) d = textureGrad(tB, tuv / 1.3, gx / 1.3, gy / 1.3).rgb / aB;
+      else if (vMat > 2.5) d = textureGrad(tW, tuv / vec2(2.4, 1.6), gx / vec2(2.4, 1.6), gy / vec2(2.4, 1.6)).rgb / aW;
+      else if (vMat > 1.5) d = textureGrad(tR, tuv / 1.7, gx / 1.7, gy / 1.7).rgb / aR;
+      else if (vMat > 0.5) d = textureGrad(tS, tuv / 2.6, gx / 2.6, gy / 2.6).rgb / aS;
       float n1 = texture2D(tN, tuv / 7.3).r, n2 = texture2D(tN, vec2(tuv.x / 1.7, tuv.y / 11.0)).g, wallm = step(an.y, 0.5) * step(vMat, 8.5), lit = step(vMat, 8.5);
       float grime = mix(1.0, 0.58 + 0.42 * smoothstep(0.0, 1.4, vHg + (n1 - 0.5) * 1.2), wallm * step(vHg, 50.0));   // dirt climbing up from the ground
       grime *= 1.0 - 0.3 * smoothstep(0.5, 0.85, n2) * wallm;                                                        // rain streaks
@@ -699,7 +726,16 @@ for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15
     // indoors: the sun and sky are swapped for the room's own light; the lamps near you still shade things
     const LB = THREE.ShaderChunk.lights_fragment_begin, mark = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'; if (LB.includes(mark)) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', 'vec3 _ptD = vec3(0.0), _ptS = vec3(0.0);\n' + LB.replace(mark, '_ptD = reflectedLight.directDiffuse; _ptS = reflectedLight.directSpecular;\n' + mark))
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n    { float inK = clamp(max(vLit.r, max(vLit.g, vLit.b)) * 4.0, 0.0, 1.0); reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, _ptD * 0.3, inK); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, _ptS * 0.3, inK); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vLit, inK); reflectedLight.indirectSpecular *= 1.0 - inK; }'); };
-  const m = new THREE.Mesh(g, cmat); m.castShadow = m.receiveShadow = true; scene.add(m); window.__cityVerts = CG.pos.length / 3; CG.pos = CG.col = CG.mat = CG.yaw = CG.by = null; }
+  window.__cityVerts = CG.pos.length / 3; CG.pos = CG.col = CG.mat = CG.yaw = CG.by = null;
+  { // the town is cut into blocks, so only the blocks in view (and inside the haze) are drawn, and only the ones near you cast shadows
+    const CS = 64, P = g.attributes.position.array, nT = P.length / 9, idx = new Int32Array(nT), dst = new Int32Array(nT), ids = new Map(), cnt = [];
+    for (let t = 0; t < nT; t++) { const o = t * 9, k = Math.floor((P[o] + P[o + 3] + P[o + 6]) / 3 / CS) * 4096 + Math.floor((P[o + 2] + P[o + 5] + P[o + 8]) / 3 / CS); let i = ids.get(k); if (i === undefined) { i = cnt.length; ids.set(k, i); cnt.push(0); } idx[t] = i; dst[t] = cnt[i]++; }
+    const geos = cnt.map(() => new THREE.BufferGeometry());
+    for (const nm of ['position', 'normal', 'color', 'matId', 'yaw', 'by', 'lit']) { const A = g.attributes[nm], src = A.array, w = A.itemSize * 3, out = cnt.map(n => new src.constructor(n * w));
+      for (let t = 0; t < nT; t++) { const o = out[idx[t]], d = dst[t] * w, s0 = t * w; for (let i = 0; i < w; i++) o[d + i] = src[s0 + i]; }
+      geos.forEach((cg, i) => cg.setAttribute(nm, new THREE.BufferAttribute(out[i], A.itemSize, A.normalized))); }
+    for (const cg of geos) { cg.computeBoundingSphere(); const m = new THREE.Mesh(cg, cmat), b = cg.boundingSphere; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); cg.computeBoundingBox(); CHUNKS.push({ m, x: b.center.x, z: b.center.z, r: b.radius, far: cg.boundingBox.max.y - cg.boundingBox.min.y > 24 ? 1e9 : 930 }); }
+    g.dispose(); } }
 // ---- paint the map: base land first, then everything the plots drew, then the roads on top
 { const g = G2; g.globalCompositeOperation = 'destination-over'; // land goes under what the plots already painted
   for (let k = 0; k < 26000; k++) { g.fillStyle = `rgba(${90 + Math.random() * 50 | 0},${105 + Math.random() * 45 | 0},${50 + Math.random() * 30 | 0},.35)`; const s = 4 + Math.random() * 22; g.fillRect(Math.random() * 4096, Math.random() * 4096, s, s); }
@@ -997,6 +1033,7 @@ function magic(s) { const { B, C, E } = TYRE; const bs = B * s; return Math.sin(
 let S_PEAK = .1, M_PEAK = 1; { let best = 0; for (let s = .01; s < 2; s += .005) { const m = magic(s); if (m > best) { best = m; S_PEAK = s; } } M_PEAK = best; }
 const _p = V3(), _v = V3(), _f = V3(), _up = V3(), _fw = V3(), _rt = V3(), _q = new THREE.Quaternion(), _ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }), _tmp = V3(), _com = V3();
 function vehicleStep(dt) {
+  if (!car.body.isEnabled()) { if (PL.mode === 'foot') return; car.body.setEnabled(true); }
   const b = car.body, tr = b.translation(), rot = b.rotation(); _q.set(rot.x, rot.y, rot.z, rot.w);
   const lv = b.linvel(), av = b.angvel(), com = b.worldCom(); _com.set(com.x, com.y, com.z);
   _up.set(0, 1, 0).applyQuaternion(_q); _fw.set(0, 0, 1).applyQuaternion(_q); _rt.set(1, 0, 0).applyQuaternion(_q);
@@ -1313,7 +1350,7 @@ function ragSync(n) {
   for (const p of n.parts) { const t = p.rb.translation(), r = p.rb.rotation(); _rq2.set(r.x, r.y, r.z, r.w); _rp.copy(p.relP).applyQuaternion(_rq2).add(_ax.set(t.x, t.y, t.z)); _rq2.multiply(p.relQ);
     _m4.compose(_rp, _rq2, p.scl); p.bone.parent.updateWorldMatrix(true, false); _m4b.copy(p.bone.parent.matrixWorld).invert().multiply(_m4).decompose(p.bone.position, p.bone.quaternion, p.bone.scale); }
 }
-function killNPC(n, dir, force, point) { if (n.rail) railRelease(n);
+function killNPC(n, dir, force, point) { if (n.rail) railRelease(n); if (n.far) npcFar(n, false);
   n.dead = true; n.deadT = 0; { const p = n.pos(); crime(n.cop ? 45 : 18, p, !!n.cop, n); dropCash(p.x, p.z, n.cop ? 40 + n.cop * 30 + Math.random() * 60 : 5 + Math.random() * 55); } const lv = n.rb.linvel(), k = force * .55 / 75; makeRagdoll(n, { x: lv.x + dir.x * k, y: lv.y + k * .3, z: lv.z + dir.z * k });
   ragPush(n, null, dir, force * .45, point);
   setTimeout(() => playOnce('bodyfall', .6), 350);
@@ -1321,6 +1358,7 @@ function killNPC(n, dir, force, point) { if (n.rail) railRelease(n);
   setTimeout(() => { if (NPCS.filter(k => !k.dead && !k.cop && !k.rail && !k.extra && !k.guard && !k.post).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1], s[2]); } }, 5000);
 }
 function removeNPC(n) { n.gone = true; scene.remove(n.g); if (n.model.userData.skel) n.model.userData.skel.dispose(); if (n.parts) for (const p of n.parts) world.removeRigidBody(p.rb); else world.removeRigidBody(n.rb); NPCS.splice(NPCS.indexOf(n), 1); }
+function npcFar(n, far) { n.far = far; n.rb.setBodyType(far ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Dynamic, true); n.rb.collider(0).setCollisionGroups(far ? 0 : 0xffffffff); if (!far) n.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); }
 function npcUpdate(dt) {
   const pp = PL.mode === 'foot' ? plPos() : (() => { const t = car.body.translation(); return V3(t.x, t.y, t.z); })();
   for (const n of NPCS) {
@@ -1328,13 +1366,15 @@ function npcUpdate(dt) {
     if (!n.dead && n.rail) { n.g.position.set(t.x, t.y, t.z); n.g.quaternion.setFromAxisAngle(V3(0, 1, 0), n.yaw); speed = n.rail.walk ? 1.4 : 0; n.phase += speed * dt * 2.6; n.g.visible = n.g.position.distanceTo(camera.getWorldPosition(_ax)) < 320; }
     else if (!n.dead) {
       let vx = 0, vz = 0; n.fleeT -= dt;
+      { const far = Math.hypot(t.x - pp.x, t.z - pp.z) > (n.far ? 78 : 94); if (far !== !!n.far) npcFar(n, far); } // far from you they are moved by hand, with no physics to pay for
       if (n.cop) { const v = copBrain(n, t, pp, dt); vx = v[0]; vz = v[1]; }
       else if (n.fleeT > 0) { let dx = t.x - pp.x, dz = t.z - pp.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (!onLand(t.x + dx * 14, t.z + dz * 14, 4)) { dx = -dx; dz = -dz; } vx = dx * 5.2; vz = dz * 5.2; }
       else if (n.way) { const g = n.way[0], dx = g[0] - t.x, dz = g[1] - t.z, l = Math.hypot(dx, dz); if (l < .6) { n.way.shift(); if (!n.way.length) n.way = null; } else { vx = dx / l * 1.4; vz = dz / l * 1.4; } } // off the train: along the platform and down the stairs
       else if (n.idleT > 0) n.idleT -= dt;
       else { if (!n.tgt) n.tgt = nextSpot(n); const dx = n.tgt[0] - t.x, dz = n.tgt[1] - t.z, l = Math.hypot(dx, dz); if (l < 1.5) { n.tgt = null; n.idleT = Math.random() * 4; } else { vx = dx / l * 1.35; vz = dz / l * 1.35; } }
-      const want = Math.hypot(vx, vz); speed = Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.way = null; n.walkDir = -(n.walkDir || 1); n.tgt = nextSpot(n); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
-      n.rb.setLinvel({ x: lerp(lv.x, vx, .2), y: lv.y, z: lerp(lv.z, vz, .2) }, true);
+      const want = Math.hypot(vx, vz); speed = n.far ? want : Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.way = null; n.walkDir = -(n.walkDir || 1); n.tgt = nextSpot(n); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
+      if (n.far) { if (vx || vz) { t.x += vx * dt; t.z += vz * dt; const gy = groundH(t.x, t.z) + .88; if (Math.abs(t.y - gy) < .5) t.y = gy; n.rb.setTranslation(t, true); } }
+      else n.rb.setLinvel({ x: lerp(lv.x, vx, .2), y: lv.y, z: lerp(lv.z, vz, .2) }, true);
       if (want > .1) { const y = Math.atan2(vx, vz) + TUNE.face; n.yaw += Math.atan2(Math.sin(y - n.yaw), Math.cos(y - n.yaw)) * Math.min(1, dt * 8); }
       n.g.position.set(t.x, t.y, t.z); n.g.quaternion.setFromAxisAngle(V3(0, 1, 0), n.yaw); n.phase += speed * dt * 2.6;
       if (t.y < -20) { const s = randSpot(); n.tgtSp = s[2]; n.tgt = null; n.rb.setTranslation({ x: s[0], y: terrainH(s[0], s[1]) + 1, z: s[1] }, true); }
@@ -1688,7 +1728,7 @@ function shopUpdate(dt, hp, look) { // called from the heist update, which owns 
     if (PL.mode === 'foot' && dist < 12) look(g.pos, 'shop', g, g.kind === 'legal' ? 2.6 : 3.4, .3); }
   if (SHOP.open && (PL.mode !== 'foot' || Math.hypot(hp.x - SHOP.at.pos.x, hp.z - SHOP.at.pos.z) > 5)) closeShop(); }
 function trafficUpdate(dt) { // slow housekeeping, once a frame: clear old wrecks far from the player and keep the streets stocked
-  FOLLOW.t += dt; if (FOLLOW.t > 1) { FOLLOW.t = 0; const hp = herePos(); for (const n of [...NPCS]) if (!n.dead && !n.parts && !n.rail && !n.guard && !n.post) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > (n.extra ? 170 : 420)) { removeNPC(n); if (!n.cop && !n.extra) { const sp = randSpot(); spawnNPC(sp[0], sp[1], sp[2]); } } } for (const c of [...TRAF]) if (c.mode === 'drive') { const t = c.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 520) removeTCar(c); } } // people and traffic follow you from area to area
+  FOLLOW.t += dt; if (FOLLOW.t > 1) { FOLLOW.t = 0; const hp = herePos(); for (const n of [...NPCS]) if (!n.dead && !n.parts && !n.rail && !n.guard && !n.post) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > (n.extra ? 170 : 420)) { removeNPC(n); if (!n.cop && !n.extra) { const sp = randSpot(); spawnNPC(sp[0], sp[1], sp[2]); } } } for (const c of [...TRAF]) if (c.mode === 'drive') { const t = c.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 520) removeTCar(c); } for (const c of TRAF) { const t = c.rb.translation(); c.g.visible = Math.hypot(t.x - hp.x, t.z - hp.z) < 650; } } // people and traffic follow you from area to area
   const pp = PL.mode === 'foot' ? plPos() : car.body.translation(); let driving = 0, free = 0;
   for (let n = TRAF.length - 1; n >= 0; n--) { const c = TRAF[n]; if (c.mode === 'drive') driving++; else if (c.mode === 'free') { free++; c.freeT += dt; const t = c.rb.translation(); if (t.y < -30 || (c.freeT > 25 && Math.hypot(t.x - pp.x, t.z - pp.z) > 70)) removeTCar(c); } }
   if (free > 8) { const old = TRAF.filter(c => c.mode === 'free').sort((a, b) => b.freeT - a.freeT)[0]; if (old) removeTCar(old); }
@@ -1811,14 +1851,17 @@ function cameraUpdate(dt) {
 
 // ============================================================ main loop
 const clock = new THREE.Clock(); let acc = 0; const FIXED = 1 / 120;
-function physicsStep() {
-  if (PL.mode === 'foot') footStep(FIXED); holdStep(); vehicleStep(FIXED); trafficStep(FIXED); trainStep(FIXED); if (car.body.translation().y < -70) resetCar(); world.step(eq); car.body.resetForces(true); car.body.resetTorques(true); eq.drainContactForceEvents(contactDamage); eq.drainCollisionEvents(() => { });
+const _stepArgs = () => [world.gravity, world.integrationParameters, world.islands, world.broadPhase, world.narrowPhase, world.bodies, world.colliders, world.impulseJoints, world.multibodyJoints, world.ccdSolver, eq];
+function nearTrain() { const p = PL.body.translation(); for (const c of TRAIN.cars) if (Math.abs(c.p.x - p.x) + Math.abs(c.p.z - p.z) < 90) return true; return false; }
+function physicsStep(more) {
+  streamStep(); if (STREAM.t++ % 30 === 0) streamBodies();
+  if (PL.mode === 'foot') footStep(FIXED); holdStep(); vehicleStep(FIXED); trafficStep(FIXED); trainStep(FIXED); if (car.body.translation().y < -70) resetCar(); if (more && !(PL.mode === 'foot' && nearTrain())) world.physicsPipeline.step(..._stepArgs()); else world.step(eq); /* the ray-cast index is only rebuilt on the last step of a frame */ car.body.resetForces(true); car.body.resetTorques(true); eq.drainContactForceEvents(contactDamage); eq.drainCollisionEvents(() => { });
   // wheel visuals, skids and smoke after the step
   for (const w of car.wheels) { if (w.grounded && w.load > 400 && w.slip > 1.02) { skid(w); if (w.slip > 1.3 && Math.random() < .35) puff(w.cp, V3()); } else w.skidLast = null; }
 }
 function frame() {
   requestAnimationFrame(frame); const dt = Math.min(clock.getDelta(), .05);
-  readInput(dt); acc += dt; let n = 0; while (acc >= FIXED && n < 8) { physicsStep(); acc -= FIXED; n++; } if (n === 8) acc = 0;
+  readInput(dt); acc += dt; let n = 0; while (acc >= FIXED && n < 8) { acc -= FIXED; n++; physicsStep(acc >= FIXED && n < 8); } if (n === 8) acc = 0;
   render(dt);
 }
 function render(dt) {
@@ -1827,12 +1870,12 @@ function render(dt) {
   for (const w of car.wheels) { const drop = w.grounded ? (P.restLen + CAR.r - w.comp) - CAR.r : P.restLen; w.vis.steer.position.set(w.hp.x, w.hp.y - drop, w.hp.z); w.vis.steer.rotation.y = w.steer; w.vis.spin.rotation.x += w.w * dt; }
   if (car.steerWheel) car.steerWheel.rotation.y = -(car.steerA || 0) * 6; for (const t of car.taillights) t.material.emissive.setHex(car.brake > .1 || car.hb ? 0xff2a1a : 0x3a0000);
   { const f = PL.mode === 'foot' ? plPos() : V3(tr.x, tr.y, tr.z); sun.position.set(f.x + SUNV[0], f.y + SUNV[1], f.z + SUNV[2]); sun.target.position.copy(f); }
-  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); trainUpdate(); itemsUpdate(); lightsUpdate(); coronasUpdate(dt); sunUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); wantedUpdate(dt); heistUpdate(dt); renderer.render(scene, camera);
+  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); trainUpdate(); itemsUpdate(); lightsUpdate(); coronasUpdate(dt); sunUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); wantedUpdate(dt); chunkTick(); heistUpdate(dt); renderer.render(scene, camera);
 }
-$('load').remove(); resetCar(); car.camH = undefined; frame();
+$('load').remove(); resetCar(); car.camH = undefined; streamStep(true); streamBodies(); chunkCull(); frame();
 
 // test hooks
-window.LB2 = { GSHOPS, SHOP, openShop, shopKey, closeShop, CARTYPES, INTR, relight: () => { lpoolT = 0; lightsUpdate(); }, AC, initAudio, HEIST, heistUse, heistHit, tripAlarm, heistUpdate, RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { STREAM, CHUNKS, streamStep, streamBodies, chunkCull, GSHOPS, SHOP, openShop, shopKey, closeShop, CARTYPES, INTR, relight: () => { lpoolT = 0; lightsUpdate(); }, AC, initAudio, HEIST, heistUse, heistHit, tripAlarm, heistUpdate, RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
