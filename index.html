@@ -8,6 +8,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; font-family: "Segoe UI", system-ui, sans-serif; color: #e8eaee; }
   canvas { display: block; }
   #load { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0d10; z-index: 10; font-size: 14px; color: #9aa3b2; letter-spacing: 2px; }
+  body.incut #hud, body.incut #hradar, body.incut #xh, body.incut #hprompt, body.incut #hbag, body.incut #hzone, body.incut #hveh, body.incut #hmsg, body.incut #hshop, body.incut #hhit { display: none !important; }
   #load b { display: block; font-size: 28px; color: #ffd23b; letter-spacing: 4px; margin-bottom: 10px; text-align: center; }
 </style>
 </head>
@@ -492,9 +493,9 @@ for (const st of RAIL.stations) { const q = RAIL.S[st.i], yaw = Math.atan2(q.tx,
   const y = req.slice(); for (let i = 0; i < 2 * n; i++) { const a = i % n, b = (i + 1) % n; y[b] = Math.max(y[b], y[a] - G); } for (let i = 2 * n; i > 0; i--) { const a = i % n, b = (i - 1) % n; y[b] = Math.max(y[b], y[a] - G); }
   for (let p = 0; p < 4; p++) { const o = y.slice(); for (let i = 0; i < n; i++) y[i] = Math.max(S[i].g + .22, (o[(i + n - 1) % n] + 2 * o[i] + o[(i + 1) % n]) / 4); }
   S.forEach((q, i) => { q.y = y[i]; q.el = y[i] - q.g > 1.2; }); for (const st of RAIL.stations) st.y = S[st.i].y; }
-const A = RD.A, SPAWN = { x: 0, y: 1, z: 0, yaw: 0, px: 0, pz: 0 };
+let MALLF = null; const A = RD.A, SPAWN = { x: 0, y: 1, z: 0, yaw: 0, px: 0, pz: 0 };
 { // strip mall with a car park, north side: five units you can walk into
-  const i = nearestI(A, -50, 55), F = site(A, i, northSide(A, i), 17, 46, 12, true), W = 46, D = 12, H = 4.6, fz = D / 2, U = W / 5, wall = 0xe6dcc6;
+  const i = nearestI(A, -50, 55), F = site(A, i, northSide(A, i), 17, 46, 12, true), W = 46, D = 12, H = 4.6, fz = D / 2, U = W / 5, wall = 0xe6dcc6; MALLF = F;
   F.paint(g => { g.fillStyle = '#44454a'; g.fillRect(-W / 2 - 2, fz, W + 4, 19.6); g.strokeStyle = '#d8d4c8'; g.lineWidth = .14; for (let x = -W / 2 + 1; x <= W / 2 - 1; x += 2.75) { g.beginPath(); g.moveTo(x, fz + 1.2); g.lineTo(x, fz + 6.4); g.stroke(); } g.fillStyle = '#b3afa4'; g.fillRect(-W / 2, fz, W, 1.2); });
   F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); ROOMLIGHT = COOL; shell(F, 0, 0, W, D, H, wall, [0, 1, 2, 3, 4].map(k => [-W / 2 + (k + .5) * U, 1.7]), 0xbfbab0); F.box(0, 3.75, fz + .5, W + .4, 1.3, 1.2, 0x2f8f8a); F.box(0, 3.06, fz + 1.12, W + .4, .08, .06, 0xff4fb0); F.box(0, 4.44, fz + 1.12, W + .4, .08, .06, 0x45e6ff); F.box(0, H + .1, 0, W + .4, .25, D + .4, TRIM, true);
   for (let k = 0; k <= 5; k++) F.box(-W / 2 + .4 + k * (W - .8) / 5, 1.6, fz + .5, .5, 3.2, .5, wall, true);
@@ -1189,7 +1190,7 @@ function audioUpdate(dt) { if (!AC.ctx) return; if (AC.loop) { const L = AC.loop
 
 // ============================================================ input
 const keys = {}; let camMode = 0, orbit = { yaw: 0, pitch: .18, drag: false, user: 0 }, mouse = { x: 0, y: 0 };
-addEventListener('keydown', e => { if (SHOP.open) { if (!e.repeat) shopKey(e.code); return; } if (e.repeat) return; keys[e.code] = true; initAudio();
+addEventListener('keydown', e => { if (CUT.on) { initAudio(); if (e.code === 'Enter' || e.code === 'Escape') cutEnd(); return; } if (e.code === 'KeyO' && !e.repeat && !SHOP.open) { initAudio(); cutStart(); return; } if (SHOP.open) { if (!e.repeat) shopKey(e.code); return; } if (e.repeat) return; keys[e.code] = true; initAudio();
   if (e.code === 'KeyE') useKey(); if (PL.mode === 'foot' && /^Digit[1-5]$/.test(e.code)) cycleCat(+e.code[5]);
   if (PL.mode === 'foot') { if (e.code === 'KeyV') SCI.tp = !SCI.tp; if (e.code === 'KeyR') reload(); if (e.code === 'KeyQ') throwCrate(); if (e.code === 'KeyP') spawnProps(); return; }
   if (e.code === 'KeyR') { resetCar(); note('RESET'); } if (e.code === 'KeyF') flipCar(); if (e.code === 'KeyC') { camMode = (camMode + 1) % 3; note(['CHASE CAM', 'BONNET CAM', 'ORBIT CAM'][camMode]); }
@@ -1200,7 +1201,7 @@ addEventListener('keydown', e => { if (SHOP.open) { if (!e.repeat) shopKey(e.cod
   if (e.code === 'ControlLeft' || e.code === 'ControlRight') { e.preventDefault(); if (car.auto) { car.auto = false; note('MANUAL'); } if (car.gear > 1) { car.gear--; car.shiftT = .2; } else car.reverse = true; }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('mousedown', e => { initAudio(); if (document.pointerLockElement !== renderer.domElement) { renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); orbit.drag = true; mouse.x = e.clientX; mouse.y = e.clientY; return; } if (e.button === 0) { PL.firing = true; attack(); } if (e.button === 2) toggleZoom(); });
+addEventListener('mousedown', e => { initAudio(); if (CUT.on) return; if (document.pointerLockElement !== renderer.domElement) { renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); orbit.drag = true; mouse.x = e.clientX; mouse.y = e.clientY; return; } if (e.button === 0) { PL.firing = true; attack(); } if (e.button === 2) toggleZoom(); });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { if (PL.mode !== 'foot' || SHOP.open) return; const d = e.deltaY > 0 ? 1 : -1, n = WEAPONS.length; for (let k = 1; k <= n; k++) { const i = (((PL.weapon + d * k) % n) + n) % n; if (WEAPONS[i].owned) { setWeapon(i); break; } } }); // only what you own
 addEventListener('mouseup', e => { orbit.drag = false; if (e.button === 0) PL.firing = false; });
@@ -1333,7 +1334,7 @@ const CITS = [];
       g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); });
     const rest = Math.atan2(sh(1)[1] - hL.y, Math.abs(hL.x - sh(1)[0]));
     CITS.push({ geos, mats: ms.map(m => new THREE.MeshStandardMaterial({ map: m.material.map, roughness: .9, metalness: 0 })), J, armDown: Math.max(0, 1.52 - rest) }); } }
-function makeCitizen() { const C = CITS[Math.random() * CITS.length | 0], model = new THREE.Group(), bones = C.J.map(j => { const b = new THREE.Bone(); b.name = j[0]; return b; });
+function makeCitizen(k) { const C = CITS[k ?? (Math.random() * CITS.length | 0)], model = new THREE.Group(), bones = C.J.map(j => { const b = new THREE.Bone(); b.name = j[0]; return b; });
   C.J.forEach((j, i) => { const par = j[1], pp = par < 0 ? [0, 0, 0] : C.J[par][2]; bones[i].position.set(j[2][0] - pp[0], j[2][1] - pp[1], j[2][2] - pp[2]); if (par < 0) model.add(bones[i]); else bones[par].add(bones[i]); });
   model.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); C.geos.forEach((g, i) => { const m = new THREE.SkinnedMesh(g, C.mats[i]); m.bind(skel, new THREE.Matrix4()); model.add(m); }); model.userData = { armDown: C.armDown, skel }; return model; }
 // ---- people
@@ -1904,7 +1905,7 @@ function physicsStep(more) {
   for (const w of car.wheels) { if (w.grounded && w.load > 400 && w.slip > 1.02) { skid(w); if (w.slip > 1.3 && Math.random() < .35) puff(w.cp, V3()); } else w.skidLast = null; }
 }
 function frame() {
-  requestAnimationFrame(frame); const dt = Math.min(clock.getDelta(), .05);
+  requestAnimationFrame(frame); if (CUT.hold) return; /* frame-by-frame capture drives the picture itself */ const dt = Math.min(clock.getDelta(), .05);
   readInput(dt); acc += dt; let n = 0; while (acc >= FIXED && n < 8) { acc -= FIXED; n++; physicsStep(acc >= FIXED && n < 8); } if (n === 8) acc = 0;
   render(dt);
 }
@@ -1914,12 +1915,114 @@ function render(dt) {
   for (const w of car.wheels) { const drop = w.grounded ? (P.restLen + CAR.r - w.comp) - CAR.r : P.restLen; w.vis.steer.position.set(w.hp.x, w.hp.y - drop, w.hp.z); w.vis.steer.rotation.y = w.steer; w.vis.spin.rotation.x += w.w * dt; }
   if (car.steerWheel) car.steerWheel.rotation.y = -(car.steerA || 0) * 6; for (const t of car.taillights) t.material.emissive.setHex(car.brake > .1 || car.hb ? 0xff2a1a : 0x3a0000);
   { const f = PL.mode === 'foot' ? plPos() : V3(tr.x, tr.y, tr.z); sun.position.set(f.x + SUNV[0], f.y + SUNV[1], f.z + SUNV[2]); sun.target.position.copy(f); }
-  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); trainUpdate(); itemsUpdate(); lightsUpdate(); coronasUpdate(dt); sunUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); wantedUpdate(dt); chunkTick(); heistUpdate(dt); renderer.render(scene, camera);
+  if (CUT.on) cutFrame(dt); else { if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); } npcUpdate(dt); trafficUpdate(dt); if (CUT.on) cutHide(); trainUpdate(); itemsUpdate(); lightsUpdate(); coronasUpdate(dt); sunUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); wantedUpdate(dt); chunkTick(); heistUpdate(dt); renderer.render(scene, camera);
 }
+// ============================================================ cutscenes
+// The opening scene, staged GMod-machinima style: stiff posed actors that snap between poses twelve times a second, crash zooms, shake, freeze captions.
+// Everything on screen is a pure function of the scene clock, so it can be skipped, replayed, or stepped frame by frame.
+const CUT = { on: false, t: 0, len: 42, manual: false, last: 0, ready: false, A: {}, el: {} };
+CUT.cues = [[1.6, 'punch', .5, .7], [4.7, 'punch', 1, .55], [4.75, 'glass', .35, 1], [7.0, 'punch', .6, .5], [8.0, 'swing', 1, 1], [8.25, 'punch', 1, .8], [8.3, 'pain', .9, 1], [8.75, 'bodyfall', 1, 1], [9.3, 'swing', .5, .6], [10.4, 'beep', .9, 1], [10.75, 'beep', .9, 1], [12.2, 'punch', 1, .5], [14.2, 'zip', 1, 1], [14.9, 'coin', 1, .7], [15.6, 'punch', .9, .5], [18.2, 'punch', .7, .45], [19.0, 'punch', .7, .45], [19.8, 'punch', .7, .45], [20.6, 'punch', 1, .4], [22.7, 'horn', .35, 1], [23.6, 'engine', .7, 1.25, 1.5], [24.3, 'skid', 1, 1, .9], [24.95, 'crash', .9, 1], [25.05, 'cardoor', .6, 1], [29.0, 'punch', .5, .7], [31.9, 'punch', 1, .55], [33.9, 'cardoor', 1, 1], [34.5, 'engine', 1, 1.6, 3.0], [34.6, 'skid', 1, 1.1, 1.2], [35.6, 'crash', 1, .9], [35.7, 'horn', .8, 1.2], [37.6, 'punch', 1, .4], [38.3, 'punch', 1, .35]];
+{ const d = document.createElement('div'); d.id = 'cut'; d.style.cssText = 'position:fixed;inset:0;z-index:20;pointer-events:none;display:none;overflow:hidden;font-family:"Arial Black",Impact,sans-serif';
+  const OUT = 'text-shadow:.3vh .3vh 0 #000,-.3vh -.3vh 0 #000,.3vh -.3vh 0 #000,-.3vh .3vh 0 #000,0 .3vh 0 #000,.3vh 0 0 #000,-.3vh 0 0 #000,0 -.3vh 0 #000;';
+  d.innerHTML = `<div id="cbt" style="position:absolute;left:0;right:0;top:0;height:11vh;background:#000"></div><div id="cbb" style="position:absolute;left:0;right:0;bottom:0;height:11vh;background:#000"></div>
+<div id="cloc" style="position:absolute;left:4vh;top:13.5vh;font:italic 700 5vh Georgia,serif;color:#acc7e6;${OUT}"></div>
+<div id="clist" style="position:absolute;left:5vh;top:16vh;font:900 6.4vh/1.25 Impact,'Arial Black',sans-serif;color:#fff;letter-spacing:.2vh;white-space:pre;${OUT}"></div>
+<div id="ccap" style="position:absolute;left:0;right:0;top:20vh;text-align:center;font:900 11vh Impact,'Arial Black',sans-serif;color:#fff;letter-spacing:.3vh;${OUT}"></div>
+<div id="ccash" style="position:absolute;left:0;right:0;top:36vh;text-align:center;font:900 15vh 'Arial Black',Impact,sans-serif;color:#36682c;letter-spacing:.4vh;${OUT}"></div>
+<div id="cphone" style="position:absolute;right:7vh;bottom:13vh;width:34vh;height:58vh;background:#111;border:1vh solid #000;border-radius:4vh;box-shadow:0 0 0 .4vh #444;transform-origin:70% 80%;font-family:'Segoe UI',system-ui,sans-serif"><div style="margin:2vh;height:54vh;background:#e9edf2;border-radius:2.4vh;overflow:hidden"><div style="background:#2d6cdf;color:#fff;font:700 2.6vh 'Segoe UI',sans-serif;padding:1.6vh 2vh">&#9664; Tiffany's Brother</div><div style="margin:1.6vh;font:400 2.1vh 'Segoe UI',sans-serif;color:#667;text-align:center">Today 5:48 PM</div><div id="cbub" style="margin:1vh 1.6vh;padding:1.6vh 2vh;background:#fff;border-radius:2.2vh 2.2vh 2.2vh .4vh;font:600 3.3vh/1.25 'Segoe UI',sans-serif;color:#111;width:fit-content;max-width:22vh;box-shadow:0 .2vh .6vh rgba(0,0,0,.2)">she's busy little bro</div></div></div>
+<div id="ctitle" style="position:absolute;inset:0;background:#000;display:grid;place-items:center;text-align:center"><div><div id="ct1" style="font:900 17vh Impact,'Arial Black',sans-serif;color:#ffd23b;letter-spacing:1.2vh">PHYSICK</div><div id="ct2" style="font:900 9vh Impact,'Arial Black',sans-serif;color:#fff;letter-spacing:1.6vh">LAST BREATH</div></div></div>
+<div id="csub" style="position:absolute;left:8%;right:8%;bottom:13.5vh;text-align:center;font:900 4.6vh/1.2 'Arial Black',sans-serif;color:#eee;${OUT}"></div>
+<div id="cskip" style="position:absolute;right:3vh;bottom:3.4vh;font:700 2.2vh 'Segoe UI',sans-serif;color:#777">ENTER to skip</div>`;
+  document.body.appendChild(d); for (const k of ['cut', 'cloc', 'clist', 'ccap', 'ccash', 'cphone', 'cbub', 'ctitle', 'ct1', 'ct2', 'csub']) CUT.el[k] = $(k); }
+function cutActor(k) { const model = makeCitizen(k), g = new THREE.Group(); g.add(model); g.rotation.order = 'YXZ'; scene.add(g); g.visible = false; model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+  const B = {}, find = s => { let r = null; model.traverse(o => { if (!r && o.isBone && o.name.toLowerCase().replace(/[\s_]+/g, ' ').includes(s)) r = o; }); return r; };
+  for (const [n, s] of [['thR', 'leg right thigh'], ['thL', 'leg left thigh'], ['knR', 'leg right knee'], ['knL', 'leg left knee'], ['arR', 'arm right shoulder 2'], ['arL', 'arm left shoulder 2'], ['elR', 'arm right elbow'], ['elL', 'arm left elbow'], ['sp', 'spine middle'], ['hd', 'head neck upper']]) { B[n] = find(s); if (B[n]) B[n].userData.rest = B[n].quaternion.clone(); }
+  return { g, model, B }; }
+function cutPose(a, P = {}) { // out: 1 leaves that arm straight out (the T-pose); the rest are swings in radians, negative is forward
+  const B = a.B, ad = a.model.userData.armDown; for (const b of Object.values(B)) if (b) b.quaternion.copy(b.userData.rest); a.g.updateMatrixWorld(true); const q = a.g.getWorldQuaternion(new THREE.Quaternion());
+  rotC(B.arR, 0, 0, 1, TUNE.armSign * ad * (1 - (P.outR || 0)), q); rotC(B.arL, 0, 0, 1, -TUNE.armSign * ad * (1 - (P.outL || 0)), q);
+  rotC(B.arR, 1, 0, 0, P.aR || 0, q); rotC(B.arL, 1, 0, 0, P.aL || 0, q); rotC(B.elR, 1, 0, 0, P.eR || 0, q); rotC(B.elL, 1, 0, 0, P.eL || 0, q);
+  rotC(B.thR, 1, 0, 0, P.tR || 0, q); rotC(B.thL, 1, 0, 0, P.tL || 0, q); rotC(B.knR, 1, 0, 0, P.kR || 0, q); rotC(B.knL, 1, 0, 0, P.kL || 0, q);
+  rotC(B.sp, 1, 0, 0, P.sp || 0, q); rotC(B.hd, 1, 0, 0, P.hd || 0, q); rotC(B.hd, 0, 1, 0, P.hy || 0, q); }
+function cutBuild() { if (CUT.ready) return; CUT.ready = true; const A = CUT.A;
+  A.boss = cutActor(CUT.cast[0]); A.marco = cutActor(CUT.cast[1]);
+  A.car = tcarMeshes(6, 0x5b2a86, false); A.car.rotation.order = 'YXZ'; scene.add(A.car); A.car.visible = false; { const ST = seatOf({ ...BODY0, ...CARVAR[6] }); A.seat = ST; A.car.add(A.marco.g); A.marco.g.position.set(.38, ST.y - .88, ST.z); A.marco.g.visible = true; }
+  A.box = new THREE.Mesh(new THREE.BoxGeometry(.46, .34, .36), new THREE.MeshStandardMaterial({ color: 0xa9825a, roughness: 1 })); A.box.castShadow = true; scene.add(A.box); A.box.visible = false;
+  A.cone = new THREE.Mesh(new THREE.ConeGeometry(.2, .62, 10), new THREE.MeshStandardMaterial({ color: 0xe8641c, roughness: .8 })); A.cone.castShadow = true; scene.add(A.cone); A.cone.visible = false; }
+CUT.cast = [0, 9]; CUT.hy = -1.1;
+function cutStart(manual) { cutBuild(); CUT.on = true; CUT.hp = null; CUT.t = 0; CUT.last = -1; CUT.manual = !!manual; CUT.el.cut.style.display = 'block'; document.body.classList.add('incut'); if (PL.mode === 'car') toggleCar(); PL.body.setTranslation({ x: SPAWN.px, y: terrainH(SPAWN.px, SPAWN.pz) + 1.1, z: SPAWN.pz }, true); PL.vx = PL.vz = PL.vy = 0; if (SCI.sat) { SCI.sat = false; } scene.add(SCI.g); SCI.g.rotation.order = 'YXZ'; }
+function cutEnd() { if (!CUT.on) return; CUT.on = false; CUT.el.cut.style.display = 'none'; document.body.classList.remove('incut'); for (const k of ['boss', 'car', 'box', 'cone']) (CUT.A[k].g || CUT.A[k]).visible = false; for (const n of NPCS) if (!n.rail) n.g.visible = true; for (const c of TRAF) c.g.visible = true;
+  SCI.g.rotation.set(0, 0, 0); SCI.g.rotation.order = 'XYZ'; scene.add(SCI.g); sciPose(0); camera.fov = 74; camera.up.set(0, 1, 0); camera.updateProjectionMatrix(); try { localStorage.setItem('lb_intro', '1'); } catch (e) { } }
+function cutSound(name, vol, rate, dur) { if (!dur) return playOnce(name, vol, rate); if (!AC.ctx || !AC.buf || !AC.buf[name]) return; const s = AC.ctx.createBufferSource(), g = AC.ctx.createGain(), n = AC.ctx.currentTime; s.buffer = AC.buf[name]; s.playbackRate.value = rate || 1; g.gain.setValueAtTime(vol, n); g.gain.setValueAtTime(vol, n + dur * .7); g.gain.linearRampToValueAtTime(0, n + dur); s.connect(g).connect(AC.ctx.destination); s.start(); s.stop(n + dur + .05); } // a long clip cut short, with a fade
+function cutHide() { for (const n of NPCS) n.g.visible = false; for (const c of TRAF) c.g.visible = false; vm.visible = false; }
+function cutFrame(dt) { if (!CUT.manual) CUT.t += dt; const t = CUT.t; if (!CUT.manual) for (const c of CUT.cues) if (c[0] > CUT.last && c[0] <= t) cutSound(c[1], c[2] * .8, c[3], c[4]); CUT.last = t; if (t >= CUT.len) { cutEnd(); return; } cutIntro(t); }
+function cutIntro(t) {
+  const F = MALLF, A = CUT.A, E = CUT.el, q = Math.floor(t * 12) / 12, X = 18.4, k = (a, b, v = t) => clamp((v - a) / (b - a), 0, 1), ez = u => u * u * (3 - 2 * u), on = (a, b, v = t) => v >= a && v < b;
+  const sc = Math.sin(F.yaw), cc = Math.cos(F.yaw), sun = V3(SUNV[0] * cc - SUNV[2] * sc, 0, SUNV[0] * sc + SUNV[2] * cc).normalize(); // the sun's direction in the car park's own frame
+  const W = (x, y, z) => { const p = F.w(x, 0, z); p.y = terrainH(p.x, p.z) + y; return p; }; // heights are above the tarmac wherever that is
+  let shake = 0, fov = 50, cp = [X - 6, 1.5, 18], ct = [X, 1.2, 9.2];
+  // ---- the hero (the scientist): where he stands, which way he faces, how far he has toppled, sitting or not
+  let H = { x: X, z: 10.4, yaw: Math.PI, lie: 0, y: 0, sit: 0, vis: true, inCar: false };
+  if (q >= 8.25) { const u = k(8.25, 8.67, q); H.lie = u; H.z = 10.4 + u * .35; H.y = Math.sin(u * Math.PI) * .25 + u * .16; }
+  if (q >= 14.2) { H.lie = 0; H.y = q < 14.37 ? .22 : 0; H.z = 10.6; H.yaw = 0; }
+  const K = [12, 21.2], sunYaw = Math.atan2(sun.x, sun.z); if (q >= 17.4) { H.x = K[0]; H.z = K[1]; H.yaw = sunYaw; }
+  // ---- the purple muscle car: slides in from the west end of the car park, stops beside him, then leaves in a hurry
+  const C = { x: -60, z: 17, yaw: Math.PI / 2, pitch: 0, roll: 0, y: 0, vis: t >= 23.6 }, stopX = K[0] - .4, stopZ = K[1] - 2.5, stopYaw = Math.PI / 2;
+  if (t >= 23.6) { const u = k(23.6, 25.0), e = 1 - (1 - u) * (1 - u); C.x = lerp(-46, stopX, e); C.z = lerp(15.5, stopZ, ez(u)); const sl = k(24.25, 25.0); C.yaw = lerp(Math.PI / 2, stopYaw + Math.PI * 2 * 0, ez(sl)) + Math.sin(sl * Math.PI) * .9; C.roll = Math.sin(sl * Math.PI) * -.09; if (t >= 25) { C.x = stopX; C.z = stopZ; C.yaw = stopYaw; C.pitch = Math.sin(k(25, 25.5) * Math.PI * 3) * .05 * (1 - k(25, 25.5)); } }
+  const fw = [Math.sin(stopYaw), Math.cos(stopYaw)];
+  if (t >= 34.5) { const s = t - 34.5, d = 16 * s * s; C.x = stopX + fw[0] * d; C.z = stopZ + fw[1] * d; C.pitch = -.16 * Math.min(1, s * 4); if (t >= 35.6) { const a = t - 35.6; C.y = 14 * a - 1.5 * a * a; C.pitch = -.16 - a * 5.5; C.roll = a * 2.2; C.yaw = stopYaw + a * 1.3; } }
+  if (q >= 33.9) H.inCar = true;
+  // ---- the boss
+  let Bp = { x: X, z: 8.0, yaw: 0, vis: t < 17.4 }, bp = { hd: .05 };
+  if (on(3.2, 4.6, q)) bp = { aR: -.5, eR: -1.9, aL: -.5, eL: -1.9, hd: .1 };                    // hands on hips, more or less
+  if (on(4.6, 6.6, q)) bp = { aR: -1.55, sp: .12, hd: .12 };                                     // the point
+  if (on(6.6, 8.0, q)) bp = { aR: -1.1, aL: -1.1, eR: -.6, eL: -.6 };                             // holding the box of belongings
+  if (on(8.0, 8.4, q)) bp = { aR: -2.0, aL: -2.0, sp: .35 };                                      // the throw
+  if (q >= 8.4) { bp = { outR: 1, outL: 1 }; const u = k(9.2, 10.4, q); Bp.z = 8.0 - u * 3.2; Bp.yaw = u * Math.PI * 4; } // T-pose, then he revolves backwards through his own door
+  // ---- the box of his things, and the cone the car sends flying
+  let bx = null; if (on(6.6, 8.0, q)) bx = [X, 1.18, 8.55, 0, 0]; else if (on(8.0, 8.25, q)) { const u = k(8.0, 8.25, q); bx = [X, 1.25 + u * .35, 8.55 + u * 1.75, u * 3, u * 2]; } else if (on(8.25, 8.67, q)) { const u = k(8.25, 8.67, q); bx = [X + .1 * u, 1.6 + Math.sin(u * Math.PI) * 1.1 - u * 1.2, 10.3 + u * 1.1, 3 + u * 7, 2 + u * 4]; } else if (on(8.67, 14.2, q)) bx = [X + .1, .42, 11.4, .2, .5]; else if (on(14.2, 17.4, q)) bx = [X + .9, .17, 11.9, 0, .7];
+  let cone = t < 23.6 ? null : [K[0] - 3.6, .31, K[1] - 3.1, 0, 0]; if (t >= 24.9) { const a = t - 24.9; cone = [K[0] - 3.6 + a * 6, .31 + 9 * a - 4.9 * a * a, K[1] - 3.1 + a * 9, a * 14, a * 9]; if (cone[1] < -2) cone = null; }
+  // ---- shots
+  let sub = '', cap = '', loc = '', list = '', cash = false, phone = 0, title = 0, pz = 1;
+  if (t < 3.2) { loc = t > .4 ? 'Taco Barn, 5:47 PM' : ''; const z = t >= 1.6; fov = z ? lerp(30, 20, k(1.6, 3.2)) : 55; shake = z ? Math.max(0, .12 - (t - 1.6) * .5) : 0; ct = [X, 1.3, 9.2]; }
+  else if (t < 6.6) { cp = [X - 1.05, 1.72, 11.5]; ct = [X + .05, 1.6, 8.0]; const z = t >= 4.7; fov = z ? 15 : 36; shake = z ? Math.max(0, .1 - (t - 4.7) * .25) : 0; sub = t < 4.55 ? '<span style="color:#e0a64a">MR. PRUITT:</span> Dennis. You put a whole taco in the cash register.' : '<span style="color:#e0a64a">MR. PRUITT:</span> You\'re fired.'; }
+  else if (t < 8.0) { cp = [X + .7, 1.55, 7.6]; ct = [X, 1.6, 10.4]; fov = t >= 7.0 ? 12 : 30; shake = t >= 7 ? Math.max(0, .08 - (t - 7) * .3) : 0; cap = t >= 7.0 ? 'FIRED' : ''; }
+  else if (t < 9.6) { cp = [X - 4.6, 1.0, 12.6]; ct = [X, 1.0, 9.8]; fov = 44; shake = on(8.25, 8.6) ? .09 : 0; sub = t > 8.7 ? '<span style="color:#e0a64a">MR. PRUITT:</span> And take your box.' : ''; }
+  else if (t < 14.2) { cp = [X + .001, 4.4, 11.9]; ct = [X, 0, 11.3]; fov = lerp(42, 36, k(9.6, 14.2)); phone = t >= 10.55 ? ez(k(10.55, 10.85)) : 0; pz = t >= 12.2 ? 1.55 : 1; shake = on(12.2, 12.5) ? .05 : 0; sub = t >= 12.9 ? '<span style="color:#7fb4ff">DENNIS:</span> ...' : ''; }
+  else if (t < 17.4) { cp = [X + .25, 1.5, 13.7]; ct = [X, 1.45, 10.6]; fov = t >= 15.6 ? 20 : 34; shake = on(15.6, 15.9) ? .06 : 0; cash = t >= 14.9; cap = ''; sub = t >= 15.9 ? '<span style="color:#7fb4ff">DENNIS:</span> Zero. Great.' : ''; }
+  else if (t < 23.6) { const u = k(17.4, 23.6); cp = [K[0] - sun.x * lerp(7.5, 4.6, u) + sun.z * .9, 1.35, K[1] - sun.z * lerp(7.5, 4.6, u) - sun.x * .9]; ct = [K[0] + sun.x * 6, 2.0, K[1] + sun.z * 6]; fov = 40;
+    list = ['DENNIS, 41.', 'NO JOB.', 'NO GIRL.', 'NO MONEY.'].filter((s, i) => t >= 18.2 + i * .8).join('\n'); if (t >= 21.6) list = ''; sub = t >= 21.6 ? '<span style="color:#7fb4ff">DENNIS:</span> So this is the midlife crisis.' : ''; }
+  else if (t < 25.4) { cp = [K[0] + 4.5, .7, K[1] + 3.2]; ct = [lerp(K[0] - 8, K[0] - 1, k(23.6, 25)), 1.0, K[1] - 2.5]; fov = 52; shake = on(24.9, 25.3) ? .07 : 0; }
+  else if (t < 29.0 || on(30.4, 33.6)) { const dx = stopX + A.seat.z, dz = stopZ - .38, hy = .46 + A.seat.y + .68; cp = [dx + .75, hy + .02, stopZ + 1.5]; ct = [dx, hy, dz]; const z = t >= 31.9; fov = z ? 13 : 30; shake = z ? Math.max(0, .1 - (t - 31.9) * .3) : 0;
+    sub = '<span style="color:#c58cff">MARCO:</span> ' + (t < 27.2 ? 'Dennis! Get in.' : t < 29 ? 'We\'re starting a gang.' : 'You\'re gonna be the greatest mob boss this island has ever seen.'); }
+  else if (t < 30.4) { cp = [K[0] - 1.5, 1.5, K[1] - 1.4]; ct = [K[0], 1.6, K[1]]; fov = t >= 29.5 ? 14 : 28; sub = '<span style="color:#7fb4ff">DENNIS:</span> ...A gang?'; H.yaw = Math.atan2(stopX - K[0], stopZ - K[1]); }
+  else if (t < 37.6) { cp = [K[0] - 4.5, 1.0, K[1] + 5.5]; ct = t < 34.5 ? [stopX, .9, stopZ] : [lerp(stopX, C.x, .85), .9 + C.y * .8, lerp(stopZ, C.z, .85)]; fov = 48; shake = on(35.6, 36) ? .1 : 0; if (t >= 36.3) cap = ''; }
+  else { title = 1; cp = [K[0] - 4.5, 1.0, K[1] + 5.5]; ct = [stopX, .9, stopZ]; }
+  if (t >= 25.4 && t < 34.5 && !(on(29, 30.4))) H.yaw = Math.atan2(stopX - K[0], stopZ - K[1]);
+  // ---- apply
+  A.car.visible = C.vis; if (C.vis) { A.car.position.copy(W(C.x, .46 + C.y, C.z)); A.car.rotation.set(C.pitch, F.yaw + C.yaw, C.roll); cutPose(A.marco, { tR: TUNE.sit, tL: TUNE.sit, kR: TUNE.sitK, kL: TUNE.sitK, aR: -1.0, aL: -1.0, eR: -.5, eL: -.5, hy: on(25.2, 34.3) ? CUT.hy : 0 }); }
+  if (H.inCar) { if (SCI.g.parent !== A.car) A.car.add(SCI.g); SCI.g.position.set(-.38, A.seat.y - 1.008, A.seat.z); SCI.g.rotation.set(0, 0, 0); if (CUT.hp !== 'sit') { sciPose(0, 1); CUT.hp = 'sit'; } }
+  else { if (SCI.g.parent !== scene) scene.add(SCI.g); SCI.g.position.copy(W(H.x, H.y, H.z)); SCI.g.rotation.set(-H.lie * Math.PI / 2, F.yaw + H.yaw, 0); if (CUT.hp !== 'stand') { sciPose(0); CUT.hp = 'stand'; } }
+  SCI.g.visible = true;
+  A.boss.g.visible = Bp.vis; if (Bp.vis) { A.boss.g.position.copy(W(Bp.x, 0, Bp.z)); A.boss.g.rotation.set(0, F.yaw + Bp.yaw, 0); cutPose(A.boss, bp); }
+  A.box.visible = !!bx && t < 17.4; if (bx) { A.box.position.copy(W(bx[0], bx[1], bx[2])); A.box.rotation.set(bx[3], F.yaw, bx[4]); }
+  A.cone.visible = !!cone && t < 37.6; if (cone) { A.cone.position.copy(W(cone[0], cone[1], cone[2])); A.cone.rotation.set(cone[3], 0, cone[4]); }
+  const sh = () => (Math.sin(t * 91.7 + cutIntro.n++) * 43758.5) % 1 * shake; cutIntro.n = 0;
+  const p = W(cp[0], cp[1], cp[2]), g = W(ct[0], ct[1], ct[2]); camera.position.set(p.x + sh(), p.y + sh(), p.z + sh()); camera.up.set(0, 1, 0); camera.lookAt(g.x + sh(), g.y + sh(), g.z + sh()); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (E.sub !== sub) { E.sub = sub; E.csub.innerHTML = sub; } if (E.cap !== cap) { E.cap = cap; E.ccap.textContent = cap; } if (E.loc !== loc) { E.loc = loc; E.cloc.textContent = loc; } if (E.list !== list) { E.list = list; E.clist.textContent = list; }
+  E.ccash.style.display = cash ? 'block' : 'none'; if (cash) { E.ccash.textContent = '$00000000'; E.ccash.style.transform = `scale(${t >= 15.6 ? 1.5 : 1}) translateY(${(1 - ez(k(14.9, 15.1))) * -30}vh)`; }
+  E.cphone.style.display = phone > 0 ? 'block' : 'none'; if (phone > 0) { E.cphone.style.transform = `translateY(${(1 - phone) * 70}vh) scale(${pz}) rotate(${pz > 1 ? -4 : 3}deg)`; E.cbub.style.visibility = t >= 11.2 ? 'visible' : 'hidden'; }
+  E.ctitle.style.display = title ? 'grid' : 'none'; if (title) { E.ct1.style.visibility = t >= 37.6 ? 'visible' : 'hidden'; E.ct2.style.visibility = t >= 38.3 ? 'visible' : 'hidden'; E.ctitle.style.opacity = t > 41 ? 1 - k(41, 42) : 1; }
+}
+
 $('load').remove(); resetCar(); car.camH = undefined; streamStep(true); streamBodies(); chunkCull(); frame();
+// the opening scene plays the first time; a key press is needed first so the sound is allowed to start. O replays it.
+if (!navigator.webdriver) { let seen = false; try { seen = !!localStorage.getItem('lb_intro'); } catch (e) { } if (!seen) { const g = document.createElement('div'); g.style.cssText = 'position:fixed;inset:0;z-index:30;background:#000;display:grid;place-items:center;text-align:center;font:900 3vh "Arial Black",sans-serif;color:#aaa;letter-spacing:.3vh'; g.innerHTML = '<div><div style="font:900 14vh Impact,sans-serif;color:#ffd23b;letter-spacing:1vh">PHYSICK</div><div style="font:900 7vh Impact,sans-serif;color:#fff;letter-spacing:1.4vh;margin-bottom:6vh">LAST BREATH</div>PRESS ANY KEY</div>'; document.body.appendChild(g);
+    const go = () => { removeEventListener('keydown', go, true); removeEventListener('mousedown', go, true); g.remove(); initAudio(); cutStart(); }; addEventListener('keydown', go, true); addEventListener('mousedown', go, true); } }
+
 
 // test hooks
-window.LB2 = { STREAM, CHUNKS, streamStep, streamBodies, chunkCull, GSHOPS, SHOP, openShop, shopKey, closeShop, CARTYPES, INTR, relight: () => { lpoolT = 0; lightsUpdate(); }, AC, initAudio, HEIST, heistUse, heistHit, tripAlarm, heistUpdate, RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { CUT, cutActor, cutPose, CITS, cutStart, cutEnd, cutSeek: t => { if (!CUT.on) cutStart(true); CUT.manual = true; CUT.t = t; }, MALLF, STREAM, CHUNKS, streamStep, streamBodies, chunkCull, GSHOPS, SHOP, openShop, shopKey, closeShop, CARTYPES, INTR, relight: () => { lpoolT = 0; lightsUpdate(); }, AC, initAudio, HEIST, heistUse, heistHit, tripAlarm, heistUpdate, RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
