@@ -107,13 +107,30 @@ const LOT = { x: 70, z: 215, hx: 56, hz: 34 };
 const ZONES = [{ name: 'beach', x: 0, z: 1760, hs: 290, y: 2 }, { name: 'downtown', x: 1480, z: 0, hs: 260, y: 3 }];
 const zoneAt = (x, z, m = 0) => ZONES.find(Z => Math.abs(x - Z.x) < Z.hs - m && Math.abs(z - Z.z) < Z.hs - m);
 const onLand = (x, z, m = 0, mz = m) => Math.max(Math.abs(x), Math.abs(z)) < HALF - m || !!zoneAt(x, z, mz);
+// ---- the county: countryside filling one island around the three built-up areas, with sea beyond the coast and a bay between Downtown and the beach
+const SEA_Y = -.35, CTY = { x0: -700, z0: -650, size: 2800, n: 280 }; let HWP = null;
+function shoreD(x, z) { return Math.min(x + 650, 2050 - x, z + 600, 1795 - z, Math.max(450 - x, 520 - z)) + (vnoise(x * .006 + 3, z * .006 + 1) - .5) * 90; } // roughly how far inland a point is; negative is out at sea
+function hwyNear(x, z) { if (!HWP) { HWP = []; for (const r of ROADS) if (r.kind === 'hwy') for (let i = 0; i < r.S.length; i += 8) HWP.push(r.S[i]); } let b = 1e18, q = null; for (const p of HWP) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < b) { b = d; q = p; } } return [Math.sqrt(b), q.h]; }
+function fieldAt(x, z) { // farmland: 0 none, 1 wheat, 2 ploughed, 3 crop, 4 pasture
+  if (vnoise(x * .0028 + 40, z * .0028 + 70) < .5) return 0; const u = (x * .94 + z * .34) / 130, v = (-x * .34 + z * .94) / 95, fu = u - Math.floor(u), fv = v - Math.floor(v); if (Math.min(fu, 1 - fu) * 130 < 4 || Math.min(fv, 1 - fv) * 95 < 4) return 0;
+  const r = h2(Math.floor(u) * 1.7 + 3, Math.floor(v) * 2.3 + 8); return r < .3 ? 1 : r < .5 ? 2 : r < .75 ? 3 : 4; }
+function countyH(x, z) {
+  const cx = clamp(x, -HALF, HALF), cz = clamp(z, -HALF, HALF); let bd = Math.hypot(x - cx, z - cz), ex = cx, ez = cz;
+  for (const Z of ZONES) { const e = Z.hs - .05, zx = clamp(x, Z.x - e, Z.x + e), zz = clamp(z, Z.z - e, Z.z + e), dd = Math.hypot(x - zx, z - zz); if (dd < bd) { bd = dd; ex = zx; ez = zz; } }
+  const w = sstep(0, 90, bd), bh = w < 1 ? terrainH(ex, ez) : 0; if (w <= 0) return bh; // meets the town and the two far areas at their edges
+  const [dh, hh] = hwyNear(x, z), v1 = vnoise(x * .0035 + 11, z * .0035 + 5); let h = 2.5 + v1 * v1 * 32 + (vnoise(x * .011, z * .011 + 7) - .5) * 6 * v1; // flats and rolling hills
+  h = lerp(hh, h, sstep(8, 170, dh));                    // the land comes down to meet the highways
+  h = lerp(-7, h, sstep(-25, 50, shoreD(x, z)));         // and slopes into the sea at the coast
+  return lerp(bh, h, w);
+}
+const isSea = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > HALF && terrainH(x, z) < SEA_Y;
 function lotMask(x, z) { return 1 - sstep(0, 14, Math.max(Math.abs(x - LOT.x) - LOT.hx, Math.abs(z - LOT.z) - LOT.hz)); }
 // land before the roads are cut in: a gently rolling basin and a raised plateau; the slab just ends at its edges
 // the storm drain: a concrete flood channel through the west-centre of town, open to the void at both ends
 const DRAIN = { S: [], bw: 8, tw: 20, depth: 7 };
 { const c = new THREE.CatmullRomCurve3([[-45, -330], [-48, -200], [-45, -128], [-52, -70], [-78, -10], [-108, 30], [-125, 76], [-128, 120], [-112, 160], [-95, 207], [-90, 330]].map(p => V3(p[0], 0, p[1])), false, 'centripetal'); DRAIN.S = c.getSpacedPoints(Math.round(c.getLength() / 2)).map(p => [p.x, p.z]); }
 function drainD(x, z) { if (x > 0 || x < -170) return 99; let b = 1e9; for (const p of DRAIN.S) { const d = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (d < b) b = d; } return Math.sqrt(b); }
-function rawH(x, z) { return rawH0(x, z) - DRAIN.depth * (1 - clamp((drainD(x, z) - DRAIN.bw) / (DRAIN.tw - DRAIN.bw), 0, 1)); }
+function rawH(x, z) { if (Math.max(Math.abs(x), Math.abs(z)) > HALF && !zoneAt(x, z)) return countyH(x, z); return rawH0(x, z) - DRAIN.depth * (1 - clamp((drainD(x, z) - DRAIN.bw) / (DRAIN.tw - DRAIN.bw), 0, 1)); }
 function rawH0(x, z) {
   const Z = zoneAt(x, z); if (Z) return Z.name === 'beach' ? Math.max(-7, Z.y - Math.max(0, z - 1748) * .055) : Z.y; // the beach slopes into the sea
   let h = (vnoise(x * .007 + 3, z * .007 + 9) - .5) * 5 + (vnoise(x * .02, z * .02 + 3) - .5) * .8;
@@ -204,6 +221,33 @@ function buildGround() { // built after the town is laid out, so the plots are a
     const P = [], e = HALF, st = TER.step; for (let k = 0; k < n; k++) { const a = -e + k * st, b = a + st; for (const [x0, z0, x1, z1] of [[a, -e, b, -e], [a, e, b, e], [-e, a, -e, b], [e, a, e, b]]) { const h0 = terrainH(x0, z0), h1 = terrainH(x1, z1); P.push(x0, h0, z0, x1, h1, z1, x1, -90, z1, x0, h0, z0, x1, -90, z1, x0, -90, z0); } }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sg.computeVertexNormals(); scene.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x5c5045, roughness: 1, side: THREE.DoubleSide }))); }
 }
+function seaGeo() { const P = [], q = (x0, z0, x1, z1) => P.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0), st = 40, a = -1100, b = -1050, n = 90, e = 14000; // water only near and beyond the coast, so low ground inland stays dry
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x = a + i * st, z = b + j * st; if (Math.min(shoreD(x, z), shoreD(x + st, z), shoreD(x, z + st), shoreD(x + st, z + st)) < 35) q(x, z, x + st, z + st); }
+  const x1 = a + n * st, z1 = b + n * st; q(-e, -e, e, b); q(-e, z1, e, e); q(-e, b, a, z1); q(x1, b, e, z1); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; }
+function countyCol(x, z, h, c) { const s = shoreD(x, z), n = vnoise(x * .02 + 9, z * .02 + 4);
+  if (h < 1.3 && s < 75) return c.setHex(h < -.6 ? 0x8f9a78 : 0xd8c594);
+  c.setHex(0x7b8c4e).lerp(_kc.setHex(0x5f7a3c), n * .7).lerp(_kc.setHex(0x9a9458), sstep(14, 30, h)); const f = h < 13 ? fieldAt(x, z) : 0; if (f) c.lerp(_kc.setHex([0, 0xc8b25c, 0x7d5f42, 0x6b9440, 0x8fa75a][f]), .85); return c; }
+const _kc = new THREE.Color();
+function buildCounty() {
+  const { x0, z0, size, n } = CTY, st = size / n, N1 = n + 1, pos = new Float32Array(N1 * N1 * 3), col = new Float32Array(N1 * N1 * 3), uv = new Float32Array(N1 * N1 * 2), hf = new Float32Array(N1 * N1), idx = [], c = new THREE.Color(), foot = new Uint8Array(N1 * N1);
+  const inF = (x, z, m) => (Math.abs(x) <= HALF + m && Math.abs(z) <= HALF + m) || ZONES.some(Z => Math.abs(x - Z.x) <= Z.hs + m && Math.abs(z - Z.z) <= Z.hs + m);
+  for (let i = 0; i < N1; i++) for (let j = 0; j < N1; j++) { const x = x0 + i * st, z = z0 + j * st, k = j * N1 + i; let h; if (inF(x, z, -1)) h = -40; else { let xx = x, zz = z; const Z = ZONES.find(Z => Math.abs(x - Z.x) <= Z.hs + .01 && Math.abs(z - Z.z) <= Z.hs + .01); if (Z) { xx = clamp(x, Z.x - Z.hs + .05, Z.x + Z.hs - .05); zz = clamp(z, Z.z - Z.hs + .05, Z.z + Z.hs - .05); } const nr = nearRoad(xx, zz); h = terrainH(xx, zz) - (nr && nr.d < 3.6 ? .16 : 0); }
+    foot[k] = inF(x, z, .01) ? 1 : 0; hf[i * N1 + j] = h; pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z; uv[k * 2] = x / 7; uv[k * 2 + 1] = z / 7; countyCol(x, z, h, c); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = j * N1 + i, b = a + N1, cc = b + 1, d = a + 1; if (foot[a] && foot[b] && foot[cc] && foot[d]) continue; idx.push(a, b, cc, a, cc, d); } // the built-up areas keep their own ground
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ map: TEX.ground, vertexColors: true, roughness: 1 }); mat.color.multiplyScalar(1 / TAVG.ground.y); const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; scene.add(m);
+  const rb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x0 + size / 2, 0, z0 + size / 2)); world.createCollider(RAPIER.ColliderDesc.heightfield(n, n, hf, { x: size, y: 1, z: size }).setFriction(1).setRestitution(0).setCollisionGroups(0x8000ffff), rb); rb.userData = { ground: true };
+  // woods and scattered trees, drawn as instances
+  let sd = 9137; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, T = [];
+  for (let k = 0; k < 60000 && T.length < 5200; k++) { const x = x0 + 20 + R() * (size - 40), z = z0 + 20 + R() * (size - 40); if (inF(x, z, 3)) continue; if (R() > (vnoise(x * .005 + 50, z * .005 + 20) > .56 ? .9 : .05)) continue; const f = fieldAt(x, z); if (f && f < 4) continue; if (hwyNear(x, z)[0] < 15) continue; const nr = nearRoad(x, z); if (nr && nr.d < 6) continue; const h = terrainH(x, z); if (h < 2.2) continue; T.push([x, h, z, .8 + R() * .7, h > 15 || R() < .3, R()]); }
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, .26, 1, 5), new THREE.MeshStandardMaterial({ color: 0x5c4a38, roughness: 1 }), T.length), np = T.filter(t => t[4]).length, round = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), T.length - np), pine = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), np);
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), ax = V3(0, 1, 0); let ir = 0, ip = 0;
+  T.forEach(([x, y, z, sc, isPine, r], k) => { const th = (isPine ? 1.6 : 2.6) * sc; trunk.setMatrixAt(k, M4.compose(V3(x, y + th / 2 - .2, z), Q.setFromAxisAngle(ax, 0), V3(sc * 1.2, th + .4, sc * 1.2)));
+    if (isPine) { pine.setMatrixAt(ip, M4.compose(V3(x, y + th + 3.4 * sc, z), Q.setFromAxisAngle(ax, r * 6), V3(2.1 * sc, 7.2 * sc, 2.1 * sc))); pine.setColorAt(ip++, c.setHex(0x2f4a2c).lerp(_kc.setHex(0x41603a), r)); }
+    else { round.setMatrixAt(ir, M4.compose(V3(x, y + th + 1.5 * sc, z), Q.setFromAxisAngle(ax, r * 6), V3(2.6 * sc, 2.2 * sc, 2.6 * sc))); round.setColorAt(ir++, c.setHex(0x44602f).lerp(_kc.setHex(0x6a8a3e), r)); }
+    world.createCollider(RAPIER.ColliderDesc.cylinder(1.6, .3 * sc).setTranslation(x, y + 1.6, z), cityRB); });
+  for (const im of [trunk, round, pine]) { im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; scene.add(im); } CTY.trees = T.length;
+}
 function buildZones() { for (const Z of ZONES) { const S = Z.hs * 2, n = Math.round(S / 4), st = S / n, hf = new Float32Array((n + 1) * (n + 1)), geo = new THREE.PlaneGeometry(S, S, n, n); geo.rotateX(-Math.PI / 2); const pos = geo.attributes.position, uv = geo.attributes.uv, beach = Z.name === 'beach';
     const zh = (x, z) => { x = clamp(x, Z.x - Z.hs + .05, Z.x + Z.hs - .05); z = clamp(z, Z.z - Z.hs + .05, Z.z + Z.hs - .05); const nr = nearRoad(x, z); return terrainH(x, z) - (nr && nr.d < 3.6 ? .16 : 0); }; // the ground sits just under the road decks
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + Z.x, z = pos.getZ(i) + Z.z; pos.setY(i, zh(x, z)); uv.setXY(i, x / 6, z / 6); } geo.translate(Z.x, 0, Z.z); geo.computeVertexNormals();
@@ -212,7 +256,7 @@ function buildZones() { for (const Z of ZONES) { const S = Z.hs * 2, n = Math.ro
     const zb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(Z.x, 0, Z.z)); world.createCollider(RAPIER.ColliderDesc.heightfield(n, n, hf, { x: S, y: 1, z: S }).setFriction(1).setRestitution(0).setCollisionGroups(0x8000ffff), zb); zb.userData = { ground: true };
     const P = [], e = Z.hs; for (const [x0, z0, x1, z1] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) { const h0 = terrainH(Z.x + x0 * .999, Z.z + z0 * .999), h1 = terrainH(Z.x + x1 * .999, Z.z + z1 * .999); P.push(Z.x + x0, h0, Z.z + z0, Z.x + x1, h1, Z.z + z1, Z.x + x1, -90, Z.z + z1, Z.x + x0, h0, Z.z + z0, Z.x + x1, -90, Z.z + z1, Z.x + x0, -90, Z.z + z0); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sg.computeVertexNormals(); scene.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x5c5045, roughness: 1, side: THREE.DoubleSide }))); }
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4400, 2200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1f8fa6, transparent: true, opacity: .82, roughness: .12, metalness: .35, envMap: ENVMAP, envMapIntensity: .8 })); sea.position.set(0, -.35, 2350); sea.renderOrder = 2; scene.add(sea);
+  const sea = new THREE.Mesh(seaGeo(), new THREE.MeshStandardMaterial({ color: 0x1f8fa6, transparent: true, opacity: .82, roughness: .12, metalness: .35, envMap: ENVMAP, envMapIntensity: .8 })); sea.position.set(0, SEA_Y, 0); sea.material.side = THREE.DoubleSide; sea.renderOrder = 2; scene.add(sea);
 }
 window.__terrainH = terrainH;
 
@@ -517,9 +561,9 @@ for (const r of ROADS) { if (r.kind === 'stub') continue; const main = r.kind ==
 }
 // ---- bridges: wherever a street crosses the storm drain it rides on a deck with footpaths, parapets and piers
 for (const r of ROADS) for (let i = 0; i < r.S.length - 1; i++) { const a = r.S[i], far = r.kind === 'hwy' && !a.zn && !onLand(a.x, a.z, -8), b = r.S[far ? Math.min(i + 4, r.S.length - 1) : i + 1]; if (!(a.br && b.br) || (far && i % 4)) continue; const l = Math.hypot(b.x - a.x, b.z - a.z), h = (a.h + b.h) / 2, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, F = lotFrame(mx, h - 20, mz, Math.atan2(b.x - a.x, b.z - a.z)), w = r.w, Y = 20, zn = a.zn && b.zn, out = !zn && !onLand(mx, mz);
-  F.box(0, Y - .4, 0, w + (zn ? 0 : 5.6), .8, l + .2, 0x3d3e43, true); for (const e of [-1, 1]) { const q = F.w(e * (w / 2 + 1.3), 0, 0); if (zn && otherRoad(q.x, q.z, r)) continue; F.box(e * (w / 2 + 1.3), zn ? Y - .33 : Y + .07, 0, 2.6, zn ? .94 : .14, l + .2, 0xb3afa4, true); if (zn) continue; F.box(e * (w / 2 + 2.66), Y + .62, 0, .3, 1.24, l + .2, 0x9a968c, true); F.box(e * (w / 2 + 2.66), Y - .55, 0, .34, .5, l + .2, 0x8c877c); }
+  F.box(0, Y - .4, 0, w + (zn ? 0 : 5.6), .8, l + .2, 0x3d3e43, true); for (const e of [-1, 1]) { const q = F.w(e * (w / 2 + 1.3), 0, 0); if (zn && otherRoad(q.x, q.z, r)) continue; F.box(e * (w / 2 + 1.3), zn ? Y - .33 : Y + .07, 0, 2.6, zn ? .94 : .14, l + .2, 0xb3afa4, true); if (zn || far) continue; F.box(e * (w / 2 + 2.66), Y + .62, 0, .3, 1.24, l + .2, 0x9a968c, true); F.box(e * (w / 2 + 2.66), Y - .55, 0, .34, .5, l + .2, 0x8c877c); }
   F.box(0, Y + .012, 0, .16, .02, l * .6, w > 10 ? 0xd9aa20 : 0xcfcabd);
-  if (far ? i % 12 === 4 : i % 7 === 3) { if (out) { const P = lotFrame(mx, h - 70.8, mz, F.yaw); P.box(0, 35, 0, w + 3, 70, 1.6, 0x8c877c); } else { const g = terrainH(mx, mz), H = h - .8 - g; if (H > 1.5) { const P = lotFrame(mx, g, mz, F.yaw); P.box(0, H / 2, 0, w + 3, H, 1.3, 0x8c877c, true); } } } }
+  if (!far && !out && i % 7 === 3) { { const g = terrainH(mx, mz), H = h - .8 - g; if (H > 1.5) { const P = lotFrame(mx, g, mz, F.yaw); P.box(0, H / 2, 0, w + 3, H, 1.3, 0x8c877c, true); } } } }
 // ---- the viaduct: deck, parapets, rails and sleepers on T-shaped piers; over the void the piers drop away into the haze
 { const inland = (x, z) => Math.abs(x) < 295 && Math.abs(z) < 295, atStation = i => RAIL.stations.some(st => { const d = Math.abs(i - st.i); return Math.min(d, RAIL.S.length - d) <= 2; });
   RAIL.S.forEach((q, i) => { const yaw = Math.atan2(q.tx, q.tz), F = lotFrame(q.x + q.tx * q.l / 2, RAIL.y - 30, q.z + q.tz * q.l / 2, yaw), Y = 30;
@@ -539,6 +583,15 @@ for (const r of ROADS) for (let i = 0; i < r.S.length - 1; i++) { const a = r.S[
     if (nA < n) { F.box(9.05, y - .1, z - .75, 3.4, .2, 1.9, cc, true); F.box(9.05, (y - .2) / 2, z - .75, .5, y - .2, .5, 0x8c877c, true); z += .2; for (let k = nA; k < n; k++) { y -= rise; F.box(9.9, y - .1, z, 1.6, .2, .4, cc, true); F.box(10.73, y + .5, z, .06, .9, .4, 0x4a4f55, true); z += .36; } F.box(10.75, y + 1.2, z - (n - nA) * .36 - 1.2, .08, .9, 2, 0x4a4f55, true); }
   }
 }
+// ---- farmsteads out in the county, set back from the highways
+const FARMS = [];
+function farm(r, i, side) { if (!r.S[i]) return; const p = along(r, i, side, 48), yaw = Math.atan2(-p.nx, -p.nz); if (onLand(p.x, p.z, -70)) return; const y = terrainH(p.x, p.z); if (isSea(p.x, p.z) || shoreD(p.x, p.z) < 80) return; addPad(p.x, p.z, yaw, 36, 28, y); FARMS.push([p.x, p.z]); const F = lotFrame(p.x, y + .03, p.z, yaw), red = 0x8a2f25, cream = 0xe8e0cc;
+  F.box(-8, 3, -2, 12, 6, 16, red, true); gableRoof(F, -8, 6, -2, 12, 16, 3, 0x5a5d62, red, 0xf4f1e8, true); F.box(-8, 2.1, 6.05, 4.6, 4.2, .12, 0xf4f1e8); F.box(-8, 2.1, 6.1, .12, 4.2, .1, red);
+  F.geo(CYL, 3, 5.5, -7, 5, 11, 5, 0xb9bcc0); F.hull(CYL, 3, 5.5, -7, 5, 11, 5); F.geo(CYL, 3, 11.3, -7, 5.3, .7, 5.3, 0x8f949a);
+  F.box(10, 1.6, 4, 9, 3.2, 7, cream, true); gableRoof(F, 10, 3.2, 4, 9, 7, 1.7, 0x6b3a2e, cream, 0xf4f1e8, false); F.box(10, 1.05, 7.55, 1, 2.1, .1, 0x5c4a38);
+  for (const e of [-1, 1]) { F.box(e * 18, .7, 0, .1, .12, 28, 0x8a6a48); F.box(e * 18, .35, 0, .1, .1, 28, 0x8a6a48); for (let k = -14; k <= 14; k += 4) F.box(e * 18, .45, k, .16, .9, .16, 0x8a6a48); } F.box(0, .7, -14, 36, .12, .1, 0x8a6a48); for (let k = 0; k < 4; k++) F.box(-1 + k * 1.5, .45, 8 + (k % 2), 1.3, .9, .9, 0xd8c070, true);
+}
+for (const [k, i, sd] of [['HS', 150, 1], ['HS', 300, -1], ['HS', 440, 1], ['HS', 570, -1], ['HS', 660, 1], ['HE', 140, -1], ['HE', 290, 1], ['HE', 420, -1]]) farm(RD[k], i, sd);
 // ---- whatever grass is still empty gets trees and bushes
 for (const R of [266, 279, 291]) for (let t = -R; t < R; t += 10) for (const [x0, z0] of [[t, -R], [R, t], [-t, R], [-R, -t]]) { const x = x0 + (rnd() - .5) * 6, z = z0 + (rnd() - .5) * 6; if (drainD(x, z) < 24) continue; const n = nearRoad(x, z); if (n && n.d < 5) continue; if (FOOT.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 4)) continue; tree(x, z, rnd() < .12); } // a tree line round the edge of the map
 for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15) { const x = gx + (rnd() - .5) * 9, z = gz + (rnd() - .5) * 9; if (Math.abs(x - LOT.x) < LOT.hx + 10 && Math.abs(z - LOT.z) < LOT.hz + 10) continue; if (drainD(x, z) < 24) continue; const n = nearRoad(x, z); if (n && n.d < 6) continue; if (FOOT.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 5)) continue;
@@ -597,7 +650,7 @@ for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15
     if (b > r + 20) out[o + 2] = 255; else if (mx - mn < 26) { if (r + gg + b < 300) out[o] = 255; else out[o + 1] = 255; } else if (r - b > 120) out[o] = 255; out[o + 3] = 255; }
   const mt = new THREE.DataTexture(out, N, N, THREE.RGBAFormat); mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter; mt.generateMipmaps = true; mt.needsUpdate = true; maskU.value = mt;
 }
-buildGround(); buildZones();
+buildGround(); buildZones(); buildCounty();
 // ---- footpath spots people walk between
 const SPOTS = [];
 for (const r of ROADS) { r.sw = { 1: [], '-1': [] }; if (r.kind === 'hill' || r.kind === 'stub' || r.kind === 'hwy') continue; for (const side of [1, -1]) r.S.forEach((s, i) => { const p = along(r, i, side, r.w / 2 + 1.25), ok = nearRoad(p.x, p.z).d > .95 && onLand(p.x, p.z, 50, 8); r.sw[side][i] = ok ? [p.x, p.z] : null; if (ok) SPOTS.push({ r, i, side }); }); }
@@ -1382,7 +1435,7 @@ function spawnCopCar(tier) { const hp = herePos(), T = COPT[tier]; for (let trie
     if (T.car[2]) { c.bar = [0xff2020, 0x2040ff].map((col, k) => { const m = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2 })); m.scale.set(.5, .14, .26); m.position.set(k ? .3 : -.3, .84, -.35); c.g.add(m); return m; }); } return c; } }
 // ---- San Andreas-style HUD: weapon, clock, health, money and stars top right; radar bottom left; area and vehicle names bottom right
 const HUDS = { key: '', n: 0, zone: '', zoneT: 0, veh: '', vehT: 0, clock: 18.5 * 60, rc: null };
-function areaName(x, z) { const Z = zoneAt(x, z); if (Z) return Z.name === 'beach' ? 'Vice Beach' : 'Downtown'; if (Math.max(Math.abs(x), Math.abs(z)) > HALF) { const n = nearRoad(x, z); return n && n.d < 6 ? n.s.r.name : HUDS.zone; } if (drainD(x, z) < 20) return 'Storm Drain'; if (Math.abs(x - LOT.x) < LOT.hx && Math.abs(z - LOT.z) < LOT.hz) return 'Stunt Yard'; if (z < -150) return 'The Heights'; if (x < -150 && z > 140) return 'The Docks'; if (Math.abs(z - 50) < 45 && Math.abs(x) < 190) return 'Boulevard'; return x > 60 ? 'East Side' : x < -130 ? 'West Side' : z > 90 ? 'Southside' : 'Midtown'; }
+function areaName(x, z) { const Z = zoneAt(x, z); if (Z) return Z.name === 'beach' ? 'Vice Beach' : 'Downtown'; if (Math.max(Math.abs(x), Math.abs(z)) > HALF) { const n = nearRoad(x, z); return n && n.d < 6 ? n.s.r.name : isSea(x, z) ? 'The Sea' : 'The County'; } if (drainD(x, z) < 20) return 'Storm Drain'; if (Math.abs(x - LOT.x) < LOT.hx && Math.abs(z - LOT.z) < LOT.hz) return 'Stunt Yard'; if (z < -150) return 'The Heights'; if (x < -150 && z > 140) return 'The Docks'; if (Math.abs(z - 50) < 45 && Math.abs(x) < 190) return 'Boulevard'; return x > 60 ? 'East Side' : x < -130 ? 'West Side' : z > 90 ? 'Southside' : 'Midtown'; }
 function hudUpdate(dt) {
   const hp = herePos(), W = PL.W, inCar = PL.mode === 'car'; HUDS.clock = (HUDS.clock + dt) % 1440; HUDS.n++;
   const flash = WANT.stars > 0 && WANT.seen > 6 && (performance.now() / 250 | 0) % 2, cm = Math.floor(HUDS.clock), key = [WANT.stars, flash, WANT.cash, Math.ceil(WANT.hp), cm, W.id, W.ammo, inCar].join('|');
@@ -1395,7 +1448,7 @@ function hudUpdate(dt) {
   if (HUDS.n % 4) return; // the radar: roads around you, turned so the way you face is up
   const g = HUDS.rc || (HUDS.rc = $('hradar').getContext('2d')), R = 100, RNG = 150, k = R / RNG; let fx, fz; if (inCar) { const f = V3(0, 0, 1).applyQuaternion(carGroup.quaternion); const l = Math.hypot(f.x, f.z) || 1; fx = f.x / l; fz = f.z / l; } else { fx = -Math.sin(PL.yaw); fz = -Math.cos(PL.yaw); }
   const sx = (x, z) => R + ((x - hp.x) * -fz + (z - hp.z) * fx) * k, sy = (x, z) => R - ((x - hp.x) * fx + (z - hp.z) * fz) * k;
-  g.clearRect(0, 0, 200, 200); g.fillStyle = onLand(hp.x, hp.z) ? 'rgba(74,92,62,.8)' : 'rgba(40,60,84,.8)'; g.fillRect(0, 0, 200, 200); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.clearRect(0, 0, 200, 200); g.fillStyle = isSea(hp.x, hp.z) ? 'rgba(40,84,110,.8)' : 'rgba(74,92,62,.8)'; g.fillRect(0, 0, 200, 200); g.lineCap = 'round'; g.lineJoin = 'round';
   for (const r of ROADS) { g.strokeStyle = r.kind === 'hwy' || r.kind === 'main' ? '#c9c9c9' : '#a2a2a2'; g.lineWidth = Math.max(3, r.w * k * 1.1); let open = false; g.beginPath(); for (let i = 0; i < r.S.length; i += 3) { const s = r.S[i]; if (Math.abs(s.x - hp.x) > RNG * 1.5 || Math.abs(s.z - hp.z) > RNG * 1.5) { open = false; continue; } if (open) g.lineTo(sx(s.x, s.z), sy(s.x, s.z)); else { g.moveTo(sx(s.x, s.z), sy(s.x, s.z)); open = true; } } g.stroke(); }
   const blip = (x, z, col, sz) => { let px = sx(x, z) - R, py = sy(x, z) - R; const l = Math.hypot(px, py); if (l > R - 8) { px *= (R - 8) / l; py *= (R - 8) / l; } g.fillStyle = '#000'; g.fillRect(R + px - sz / 2 - 1.5, R + py - sz / 2 - 1.5, sz + 3, sz + 3); g.fillStyle = col; g.fillRect(R + px - sz / 2, R + py - sz / 2, sz, sz); };
   for (const c of CASH) if (Math.hypot(c.m.position.x - hp.x, c.m.position.z - hp.z) < RNG) blip(c.m.position.x, c.m.position.z, '#3fd45a', 4);
@@ -1525,7 +1578,7 @@ function render(dt) {
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
