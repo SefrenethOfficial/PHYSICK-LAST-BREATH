@@ -521,27 +521,36 @@ function toggleCar() {
 }
 // ---- view models
 scene.add(camera); const vm = new THREE.Group(); camera.add(vm); const vmCrow = new THREE.Group(), vmGun = new THREE.Group(); vm.add(vmCrow, vmGun);
-{ const g = GLB.crowbar.scene; const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(V3()), sz = bb.getSize(V3()), s = .95 / Math.max(sz.x, sz.y, sz.z); const h = new THREE.Group(); g.position.copy(c).negate(); h.add(g); h.scale.setScalar(s); h.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); PL.crowAxis = sz.x > sz.y && sz.x > sz.z ? 'x' : sz.y > sz.z ? 'y' : 'z'; vmCrow.add(h); PL.crowH = h; }
-{ const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: .9, roughness: .3, envMap: ENVMAP }), dk = new THREE.MeshStandardMaterial({ color: 0x33363b, metalness: .8, roughness: .4, envMap: ENVMAP }), wood = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: .7 });
+{ const g = GLB.crowbar.scene; const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(V3()), sz = bb.getSize(V3()), s = 1.15 / Math.max(sz.x, sz.y, sz.z); const h = new THREE.Group(); g.position.copy(c).negate(); h.add(g); h.scale.setScalar(s); h.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); PL.crowAxis = sz.x > sz.y && sz.x > sz.z ? 'x' : sz.y > sz.z ? 'y' : 'z'; vmCrow.add(h); PL.crowH = h; }
+{ const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: .9, roughness: .3, envMap: ENVMAP }), dk = new THREE.MeshStandardMaterial({ color: 0x33363b, metalness: .8, roughness: .4, envMap: ENVMAP }), wood = new THREE.MeshStandardMaterial({ color: 0x5a3018, roughness: .55 });
   const add = (geo, m, x, y, z, rx = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); k.rotation.x = rx; vmGun.add(k); return k; };
-  add(new THREE.CylinderGeometry(.013, .013, .2, 10).rotateX(Math.PI / 2), steel, 0, .03, -.19);            // barrel
-  add(new THREE.BoxGeometry(.016, .02, .17), steel, 0, .008, -.175);                                          // under-lug
-  add(new THREE.BoxGeometry(.008, .012, .19), dk, 0, .046, -.18); add(new THREE.BoxGeometry(.006, .014, .012), dk, 0, .056, -.275); // rib and front sight
-  add(new THREE.BoxGeometry(.03, .062, .1), steel, 0, .016, -.045);                                           // frame
-  add(new THREE.CylinderGeometry(.027, .027, .052, 6).rotateX(Math.PI / 2), dk, 0, .022, -.055);              // cylinder
-  add(new THREE.BoxGeometry(.01, .03, .014), dk, 0, .06, .012, -.5);                                          // hammer
-  add(new THREE.BoxGeometry(.03, .11, .045), wood, 0, -.06, .03, .35);                                        // grip
-  add(new THREE.TorusGeometry(.018, .003, 5, 12, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI), dk, 0, -.012, -.02); // trigger guard
+  const prof = (pts, w, m, bev = .002) => { const sh = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))); const g = new THREE.ExtrudeGeometry(sh, { depth: w - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 1, curveSegments: 6 }); g.translate(0, 0, -(w - bev * 2) / 2); g.rotateY(Math.PI / 2); const k = new THREE.Mesh(g, m); vmGun.add(k); return k; }; // profile: [forward, up]
+  add(new THREE.CylinderGeometry(.0115, .0125, .2, 14).rotateX(Math.PI / 2), steel, 0, .03, -.19);            // barrel
+  add(new THREE.CylinderGeometry(.006, .006, .004, 10).rotateX(Math.PI / 2), dk, 0, .03, -.2885);             // bore
+  prof([[.085, .019], [.275, .019], [.288, .012], [.288, .004], [.085, .004]], .017, steel);                  // under-lug
+  prof([[.085, .041], [.29, .039], [.29, .046], [.085, .049]], .009, steel, .001);                            // top rib
+  prof([[.268, .045], [.286, .045], [.286, .05], [.272, .06]], .005, dk, .001);                               // front sight
+  prof([[-.03, .049], [.09, .049], [.09, .058], [-.022, .058]], .022, steel);                                 // top strap
+  prof([[-.012, .056], [.004, .056], [.004, .064], [-.012, .064]], .012, dk, .001);                           // rear sight
+  prof([[.084, .058], [.097, .058], [.097, -.006], [.084, -.006]], .024, steel);                              // frame front
+  prof([[-.05, .05], [-.02, .058], [-.02, -.008], [.097, -.008], [.097, -.02], [-.03, -.022], [-.052, -.012], [-.058, .02]], .024, steel); // frame rear and bottom
+  { const g = new THREE.CylinderGeometry(.0245, .0245, .056, 18).rotateX(Math.PI / 2); add(g, steel, 0, .022, -.032);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; add(new THREE.CylinderGeometry(.0065, .0065, .04, 8).rotateX(Math.PI / 2), dk, Math.sin(a) * .0235, .022 + Math.cos(a) * .0235, -.04); } }
+  prof([[-.066, .07], [-.05, .074], [-.036, .05], [-.05, .046]], .008, dk, .001);                             // hammer
+  { const tg = new THREE.Mesh(new THREE.TorusGeometry(.019, .003, 6, 14, Math.PI * 1.05).rotateY(Math.PI / 2).rotateX(Math.PI), steel); tg.position.set(0, -.021, -.025); vmGun.add(tg); }
+  prof([[.022, -.02], [.03, -.02], [.026, -.04], [.02, -.04]], .006, dk, .001);                               // trigger
+  prof([[-.058, .022], [-.05, -.012], [-.028, -.022], [-.034, -.06], [-.05, -.105], [-.062, -.128], [-.098, -.12], [-.094, -.085], [-.08, -.04], [-.072, -.005]], .03, wood, .005); // grip
+  add(new THREE.CylinderGeometry(.005, .005, .032, 8).rotateZ(Math.PI / 2), steel, 0, -.05, .058);           // grip medallion
   PL.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0xffc060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); PL.flash.position.set(0, .03, -.34); PL.flash.scale.setScalar(.28); vmGun.add(PL.flash);
   PL.flashL = new THREE.PointLight(0xffb060, 0, 14); PL.flashL.position.set(0, .05, -.6); vmGun.add(PL.flashL); }
-const VM = { crow: [.13, -.02, -.5, -.95, .1, .4], gun: [.15, -.17, -.4] };
+const VM = { crow: [.37, -.36, -.42, -.12, -1.57, -.07], gun: [.14, -.12, -.46] };
 function setWeapon(k) { PL.weapon = k; vmCrow.visible = k === 0; vmGun.visible = k === 1; PL.raise = 0; }
 function vmUpdate(dt) {
   PL.swingT += dt; PL.fireT += dt; PL.kick *= Math.exp(-dt * 9); PL.raise = Math.min(1, (PL.raise || 0) + dt * 5);
   const bobY = Math.sin(PL.bob) * .012, bobX = Math.cos(PL.bob * .5) * .008, drop = (1 - PL.raise) * -.25;
   if (PL.weapon === 0) { const s = PL.swingT < .32 ? Math.sin(Math.pow(PL.swingT / .32, .7) * Math.PI) : 0, [x, y, z, rx, ry, rz] = VM.crow; vmCrow.position.set(x + bobX - s * .34, y + bobY + drop + s * .06, z - s * .2); vmCrow.rotation.set(rx - s * 1.1, ry + s * .7, rz + s * 1.0); }
   else { let rl = 0; if (PL.reloadT > 0) { PL.reloadT -= dt; rl = Math.sin(clamp(1 - PL.reloadT / 1.4, 0, 1) * Math.PI); if (PL.reloadT <= 0) PL.ammo = 6; } const [x, y, z] = VM.gun; vmGun.position.set(x + bobX, y + bobY + drop - rl * .22 + PL.kick * .03, z + PL.kick * .09); vmGun.rotation.set(PL.kick * .7 - rl * .9, 0, rl * .5); }
-  { const [gx, gy, gz, rx, ry, rz] = HP.cr, sw = PL.swingT < .32 ? Math.sin(Math.pow(PL.swingT / .32, .7) * Math.PI) : 0; HANDS.cr.visible = PL.weapon === 0; HANDS.cr.position.set(gx, gy, gz).applyEuler(vmCrow.rotation).add(vmCrow.position); HANDS.cr.rotation.set(rx - sw * .5, ry + sw * .6, rz + sw * .6, 'YXZ'); }
+  { const [gx, gy, gz, rx, ry, rz] = HP.cr, sw = PL.swingT < .32 ? Math.sin(Math.pow(PL.swingT / .32, .7) * Math.PI) : 0; HANDS.cr.visible = false; HANDS.cr.position.set(gx, gy, gz).applyEuler(vmCrow.rotation).add(vmCrow.position); HANDS.cr.rotation.set(rx - sw * .5, ry + sw * .6, rz + sw * .6, 'YXZ'); }
   PL.flash.material.opacity = PL.fireT < .06 ? 1 : 0; PL.flash.material.rotation = PL.fireT * 40; PL.flashL.intensity = PL.fireT < .06 ? 40 : 0;
   if (PL.hitDue > 0 && PL.swingT >= PL.hitDue) { PL.hitDue = -1; hitScan(2.5, 50, 260, true); }
 }
@@ -656,7 +665,7 @@ function sciPose(swing) { // arms hang down, limbs swing
 sciPose(0);
 const HANDS = { cr: SCI.arm(-1), gr: SCI.arm(-1), gl: SCI.arm(1) };
 vm.add(HANDS.cr); vmGun.add(HANDS.gr, HANDS.gl);
-const HP = { cr: [0, -.2, 0, .3, .2, -1.25], gr: [.03, -.07, .05, -.12, .12, -1.45], gl: [-.04, -.09, .04, -.1, -.5, 1.35] };
+const HP = { cr: [0, -.2, 0, .3, .2, -1.25], gr: [.03, -.04, .03, .5, -.1, -1.57], gl: [-.03, -.062, .02, .5, -.35, 1.57] };
 function placeHands() { for (const k of ['gr', 'gl']) { const [x, y, z, rx, ry, rz] = HP[k]; HANDS[k].position.set(x, y, z); HANDS[k].rotation.set(rx, ry, rz, 'YXZ'); } }
 placeHands();
 function sciUpdate(dt) {
