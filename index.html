@@ -870,6 +870,7 @@ const CARTYPES = [ // bump: what the bumpers are made of; face: headlight and gr
   { name: 'Van', b: { ...TALL, L: 5.0, beltH: .68, roof: 1.5, cowl: 1.78, roofF: 1.35, roofR: -2.25, glassR: -2.42, face: 'round' }, power: 1.7, grip: .85, max: 150 },
   { name: 'Taxi', b: { L: 5.0, roofR: -1.25, glassR: -1.8, taxi: true, bump: 'chrome', face: 'quad' }, power: 2.1, grip: .98, max: 185, color: 0xf2c230 },
 ], CARVAR = CARTYPES.map(t => t.b), CARMIX = [0, 1, 1, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7, 8, 8, 9, 10, 10];
+const seatOf = B => ({ y: clamp(B.roof - .82, B.floor + .2, B.floor + .57), z: Math.max(-.55, B.roofF - .25) }); // y: hip height, z: where the back of the seat is
 const smooth = (a, b, t) => { t = clamp(t, 0, 1); t = t * t * (3 - 2 * t); return a + (b - a) * t; };
 const flareAt = () => 0;
 // flat panels: a straight belt line, flat hood, roof and trunk, straight glass slopes
@@ -902,7 +903,7 @@ const carMats = {};
 function makeCarMats(color) {
   carMats.paint = new THREE.MeshStandardMaterial({ color, metalness: .2, roughness: .48, envMap: ENVMAP, envMapIntensity: .3, side: THREE.DoubleSide });
   carMats.amber = new THREE.MeshStandardMaterial({ color: 0xe08a1c, roughness: .35 }); carMats.lens = new THREE.MeshStandardMaterial({ color: 0xe4e7ea, roughness: .3 }); carMats.plate = new THREE.MeshStandardMaterial({ color: 0xe9e6da, roughness: .6 }); carMats.cap = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, roughness: .35, metalness: .7, envMap: ENVMAP });
-  carMats.glass = new THREE.MeshStandardMaterial({ color: 0x1e2a34, metalness: .3, roughness: .2, transparent: true, opacity: .7, envMap: ENVMAP, envMapIntensity: .5, side: THREE.DoubleSide });
+  carMats.glass = new THREE.MeshStandardMaterial({ color: 0x1e2a34, metalness: .3, roughness: .2, transparent: true, opacity: .55, envMap: ENVMAP, envMapIntensity: .5, side: THREE.DoubleSide });
   carMats.cracked = new THREE.MeshPhysicalMaterial({ color: 0xc8d4dc, metalness: .1, roughness: .55, transparent: true, opacity: .8, side: THREE.DoubleSide });
   carMats.dark = new THREE.MeshStandardMaterial({ color: 0x151618, roughness: .7, metalness: .2, side: THREE.DoubleSide }); carMats.chrome = new THREE.MeshStandardMaterial({ color: 0xdadde2, roughness: .18, metalness: 1, envMap: ENVMAP, side: THREE.DoubleSide });
   carMats.black = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .95 }); carMats.interior = new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: .9 });
@@ -955,10 +956,10 @@ function buildDetails() {
   for (const s of [-1, 1]) for (const z of [B.wheelZ, -B.wheelZ]) { const g = new THREE.CylinderGeometry(B.archR + .03, B.archR + .03, .5, 20, 1, false, 0, Math.PI); g.rotateZ(Math.PI / 2); g.rotateY(s > 0 ? Math.PI : 0); add(g, carMats.black, s * (B.W - .27), B.wheelY, z).material.side = THREE.DoubleSide;}
   add(boxGeo, carMats.black, 0, B.floor - .02, 0).scale.set(B.W * 1.9, .05, B.L - .6);
   // interior
-  add(boxGeo, carMats.interior, 0, B.floor + .16, -.3).scale.set(B.W * 1.8, .04, 2.4);
+  const ST = seatOf(B), cz0 = B.glassR + .1, cz1 = B.cowl - .3; add(boxGeo, carMats.interior, 0, B.floor + .16, (cz0 + cz1) / 2).scale.set(B.W * 1.8, .04, cz1 - cz0);
   add(boxGeo, carMats.dark, 0, B.beltH - .07, B.cowl - .22).scale.set(B.W * 1.8, .2, .55);
-  for (const s of [-1, 1]) { add(boxGeo, carMats.interior, s * .38, B.floor + .38, .05).scale.set(.5, .14, .55); add(boxGeo, carMats.interior, s * .38, B.floor + .64, -.22).scale.set(.5, .52, .14); add(boxGeo, carMats.interior, s * .38, B.floor + .38, -1.0).scale.set(.5, .14, .5); add(boxGeo, carMats.interior, s * .38, B.floor + .62, -1.24).scale.set(.5, .5, .12); }
-  { const m = add(new THREE.TorusGeometry(.17, .02, 8, 20), carMats.dark, .38, B.beltH + .02, Math.min(.38, B.cowl - .5), -.45); car.steerWheel = m; }
+  for (const s of [-1, 1]) { add(boxGeo, carMats.interior, s * .38, ST.y - .17, ST.z + .2).scale.set(.5, .14, .55); add(boxGeo, carMats.interior, s * .38, ST.y + .1, ST.z - .1).scale.set(.5, .52, .14); if (B.roofR < ST.z - .85) { add(boxGeo, carMats.interior, s * .38, ST.y - .17, ST.z - .85).scale.set(.5, .14, .5); add(boxGeo, carMats.interior, s * .38, ST.y + .08, ST.z - 1.09).scale.set(.5, .5, .12); } }
+  { const m = add(new THREE.TorusGeometry(.17, .02, 8, 20), carMats.dark, .38, Math.max(B.beltH + .02, ST.y + .28), Math.min(ST.z + .52, B.cowl - .35), -.45); car.steerWheel = m; }
   // front: a grille between framed lamps, indicators at the corners; rear: tail clusters with indicator and reversing lamp; plates on the bumpers
   { const bn = beltAt(nz), fh = Math.max(.1, bn - B.crease - .05), lh = Math.min(.19, fh * .8), fy = bn - .035 - lh / 2, hw = planW(nz - .01), zf = nz + .004, by = (B.rocker + B.crease) / 2, zb = nz + .074, chrome = B.bump === 'chrome';
     const bx = (mat, x, y, w, h, z = zf, d = .03) => { const m = add(boxGeo, mat, x, y, z); m.scale.set(w, h, d); return m; };
@@ -1467,7 +1468,7 @@ function placeHands(long) { for (const k of ['gr', 'gl']) { const [x, y, z, rx, 
 placeHands();
 function sciUpdate(dt) {
   vm.visible = !SCI.tp && PL.mode === 'foot' && !PL.held && !PL.zoom;
-  if (PL.mode === 'car') { if (SCI.g.parent !== carGroup || !SCI.sat) { carGroup.add(SCI.g); SCI.g.position.set(.38, -1.0, -.12); SCI.g.rotation.set(0, 0, 0); sciPose(0, 1); SCI.sat = true; } SCI.g.visible = camMode !== 1; return; }
+  if (PL.mode === 'car') { if (SCI.g.parent !== carGroup || !SCI.sat) { carGroup.add(SCI.g); { const ST = seatOf(BODY); SCI.g.position.set(.38, ST.y - 1.008, ST.z); } SCI.g.rotation.set(0, 0, 0); sciPose(0, 1); SCI.sat = true; } SCI.g.visible = camMode !== 1; return; }
   if (SCI.sat) { SCI.sat = false; scene.add(SCI.g); sciPose(0); }
   SCI.g.visible = SCI.tp; if (!SCI.g.visible) return;
   const p = plPos(); SCI.g.position.set(p.x, p.y - .9, p.z); SCI.g.rotation.y = PL.yaw + Math.PI; const sp = Math.hypot(PL.vx || 0, PL.vz || 0); sciPose(Math.sin(PL.bob * .9) * clamp(sp / 5, 0, 1) * .7);
@@ -1550,7 +1551,7 @@ const TPL = [], TCOL2 = [...TCOL, 0xe86aa6, 0x2fb5a8, 0xf2e9d8, 0xe8c21a, 0x7a4f
     TPL.push(Object.entries(acc).map(([key, a]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); if (a.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(a.c, 3)); return { key, geo: g, mat: key === 'vc' ? vcMat : TM[key] }; })); }
   car.skin = keep; buildCarMesh(PAINT_COLOR, 0); }
 const DRIVERGEO = partsGeo([[UB, .38, .28, -.2, .4, .5, .24, 0x4a5568], [UB, .38, .66, -.18, .2, .24, .22, 0xc68e6a], [UB, .38, .79, -.2, .22, .08, .24, 0x2a2018], [UB, .38, .34, .12, .5, .08, .1, 0x4a5568]], true), tDetailMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
-function tcarMeshes(variant, color, driver) { const g = new THREE.Group(); for (const p of TPL[variant]) { const m = new THREE.Mesh(p.geo, p.key === 'paint' ? Object.assign(p.mat.clone(), { color: new THREE.Color(color) }) : p.mat); if (p.key === 'paint') { m.userData.paint = true; m.castShadow = true; } if (p.key === 'glass') m.renderOrder = 5; g.add(m); } if (driver) g.add(new THREE.Mesh(DRIVERGEO, tDetailMat)); return g; }
+function tcarMeshes(variant, color, driver) { const g = new THREE.Group(); for (const p of TPL[variant]) { const m = new THREE.Mesh(p.geo, p.key === 'paint' ? Object.assign(p.mat.clone(), { color: new THREE.Color(color) }) : p.mat); if (p.key === 'paint') { m.userData.paint = true; m.castShadow = true; } if (p.key === 'glass') m.renderOrder = 5; g.add(m); } if (driver) { const d = new THREE.Mesh(DRIVERGEO, tDetailMat), ST = seatOf({ ...BODY0, ...CARVAR[variant] }); d.position.set(0, ST.y - .05, ST.z + .2); g.add(d); } return g; }
 function makeTCar(x, z, yaw, mode, o = {}) { // o: variant, color, group (a ready-made body, used when a dented car is left behind), y, quat
   const variant = o.variant ?? CARMIX[Math.random() * CARMIX.length | 0], color = o.color ?? CARTYPES[variant].color ?? TCOL2[Math.random() * TCOL2.length | 0], g = o.group || tcarMeshes(variant, color, mode === 'drive');
   if (mode === 'drive') { const pool = new THREE.Mesh(POOLGEO, POOLMAT); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -.42, 7.1); pool.scale.set(5, 9, 1); g.add(pool); }
