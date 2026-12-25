@@ -13,6 +13,17 @@
 </head>
 <body>
 <div id="xh" style="position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000;pointer-events:none;z-index:5"></div>
+<div id="hud" style="position:fixed;right:3%;top:3.5%;font:900 30px/1 'Arial Black',Impact,sans-serif;pointer-events:none;z-index:5;text-shadow:2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000;display:grid;grid-template-columns:auto auto;gap:5px 12px;justify-items:end;align-items:center">
+<div id="hwep" style="grid-row:1/3;width:84px;height:84px;display:flex;flex-direction:column;justify-content:center;align-items:center;font:900 13px/1.15 'Arial Black',sans-serif;color:#e8e8e8;text-align:center"></div>
+<div id="hclock" style="color:#e1e1e1;letter-spacing:1px">18:30</div>
+<div style="width:128px;height:13px;border:3px solid #000;background:#5a0f12;box-sizing:border-box"><div id="hhp" style="height:100%;width:100%;background:#b4191d"></div></div>
+<div id="hcash" style="grid-column:1/3;color:#36682c;font-size:34px;letter-spacing:1px">$00000000</div>
+<div id="hstars" style="grid-column:1/3;font-size:30px;letter-spacing:3px;height:32px"></div></div>
+<canvas id="hradar" width="200" height="200" style="position:fixed;left:3%;bottom:5%;width:200px;height:200px;border-radius:50%;border:5px solid #000;pointer-events:none;z-index:5"></canvas>
+<div id="hzone" style="position:fixed;right:4%;bottom:7%;font:italic 700 44px Georgia,'Times New Roman',serif;color:#acc7e6;pointer-events:none;z-index:5;text-shadow:2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000;opacity:0;transition:opacity .6s"></div>
+<div id="hveh" style="position:fixed;right:4%;bottom:15%;font:italic 900 34px 'Arial Black',sans-serif;color:#36862c;pointer-events:none;z-index:5;text-shadow:2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000;opacity:0;transition:opacity .6s"></div>
+<div id="hmsg" style="position:fixed;left:0;right:0;top:38%;text-align:center;font:900 92px 'Arial Black',Impact,sans-serif;color:#c8a23a;text-shadow:5px 5px 0 #000,-3px -3px 0 #000,3px -3px 0 #000,-3px 3px 0 #000;pointer-events:none;z-index:6;display:none"></div>
+<div id="hhit" style="position:fixed;inset:0;background:radial-gradient(transparent 45%,rgba(200,0,0,.55));pointer-events:none;z-index:4;opacity:0"></div>
 <div id="load"><div><b>PHYSICK: LAST BREATH</b>LOADING THE PROVING GROUND…</div></div>
 <script type="importmap">
 { "imports": {
@@ -1023,7 +1034,7 @@ function holdStep() { const b = PL.held; if (!b) return; if (PL.mode !== 'foot' 
 function attack() { if (PL.held) return dropHeld(15);
   if (PL.mode !== 'foot') return; const W = PL.W;
   if (W.melee) { if (PL.swingT < W.cd) return; PL.swingT = 0; PL.hitDue = .09; playOnce('swing', .5); }
-  else { if (PL.reloadT > 0 || PL.fireT < W.cd) return; if (W.ammo <= 0) return reload(); W.ammo--; PL.fireT = 0; PL.kick = W.kick; PL.pitch = Math.min(1.5, PL.pitch + .008 + .022 * W.kick); playOnce('pistol', .8, W.pitch);
+  else { if (PL.reloadT > 0 || PL.fireT < W.cd) return; if (W.ammo <= 0) return reload(); W.ammo--; PL.fireT = 0; PL.kick = W.kick; crime(3, plPos(), false, null, 45); PL.pitch = Math.min(1.5, PL.pitch + .008 + .022 * W.kick); playOnce('pistol', .8, W.pitch);
     for (let p = 0; p < W.pellets; p++) hitScan(300, W.dmg, W.pellets > 1 ? 110 : 180 + W.dmg * 4, false, W.spread * (PL.zoom ? .15 : 1)); alarm(plPos(), 45); }
 }
 function reload() { const W = PL.W; if (!W.melee && PL.reloadT <= 0 && W.ammo < W.mag) PL.reloadT = W.rl; }
@@ -1088,11 +1099,11 @@ function spawnNPC(x, z, sp) {
   const n = { g, model, B, rb, col, hp: 100, dead: false, gone: false, yaw: Math.random() * 6.28, phase: Math.random() * 6, tgt: null, idleT: Math.random() * 3, fleeT: 0, stuckT: 0, deadT: 0, limp: [0, 0, 0, 0, 0, 0].map(() => (Math.random() - .5) * 1.6), pos: () => { const t = n.rb.translation(); return V3(t.x, t.y, t.z); } };
   n.tgtSp = sp; rb.userData = { npc: n }; NPCS.push(n); return n;
 }
-function alarm(p, r) { for (const n of NPCS) if (!n.dead && n.pos().distanceTo(p) < r) { n.fleeT = 8 + Math.random() * 5; n.tgt = null; } }
+function alarm(p, r) { for (const n of NPCS) if (!n.dead && !n.cop && n.pos().distanceTo(p) < r) { n.fleeT = 8 + Math.random() * 5; n.tgt = null; } }
 function hurtNPC(n, dmg, point, dir, force, melee, part) {
   blood(point, dir, n.dead ? 8 : dmg > 150 ? 30 : 18); if (melee) playOnce('punch', .7);
   if (n.dead) { ragPush(n, part, dir, force * .6, point); return; }
-  n.hp -= dmg; alarm(n.pos(), 30);
+  n.hp -= dmg; alarm(n.pos(), 30); crime(n.cop ? 15 : 10, n.pos(), !!n.cop);
   if (n.hp <= 0) killNPC(n, dir, force, point); else { n.fleeT = 10; n.rb.applyImpulse({ x: dir.x * force * .25, y: 0, z: dir.z * force * .25 }, true); }
 }
 // ---- ragdoll: 11 capsules joined at the joints, the skeleton follows them
@@ -1132,11 +1143,11 @@ function ragSync(n) {
     _m4.compose(_rp, _rq2, p.scl); p.bone.parent.updateWorldMatrix(true, false); _m4b.copy(p.bone.parent.matrixWorld).invert().multiply(_m4).decompose(p.bone.position, p.bone.quaternion, p.bone.scale); }
 }
 function killNPC(n, dir, force, point) {
-  n.dead = true; n.deadT = 0; const lv = n.rb.linvel(), k = force * .55 / 75; makeRagdoll(n, { x: lv.x + dir.x * k, y: lv.y + k * .3, z: lv.z + dir.z * k });
+  n.dead = true; n.deadT = 0; { const p = n.pos(); crime(n.cop ? 45 : 18, p, !!n.cop, n); dropCash(p.x, p.z, n.cop ? 40 + n.cop * 30 + Math.random() * 60 : 5 + Math.random() * 55); } const lv = n.rb.linvel(), k = force * .55 / 75; makeRagdoll(n, { x: lv.x + dir.x * k, y: lv.y + k * .3, z: lv.z + dir.z * k });
   ragPush(n, null, dir, force * .45, point);
   setTimeout(() => playOnce('bodyfall', .6), 350);
   const dead = NPCS.filter(k => k.dead && !k.gone); if (dead.length > 10) removeNPC(dead[0]);
-  setTimeout(() => { if (NPCS.filter(k => !k.dead).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1], s[2]); } }, 5000);
+  setTimeout(() => { if (NPCS.filter(k => !k.dead && !k.cop).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1], s[2]); } }, 5000);
 }
 function removeNPC(n) { n.gone = true; scene.remove(n.g); if (n.model.userData.skel) n.model.userData.skel.dispose(); if (n.parts) for (const p of n.parts) world.removeRigidBody(p.rb); else world.removeRigidBody(n.rb); NPCS.splice(NPCS.indexOf(n), 1); }
 function npcUpdate(dt) {
@@ -1145,7 +1156,8 @@ function npcUpdate(dt) {
     const t = n.rb.translation(), lv = n.rb.linvel(); let speed = 0;
     if (!n.dead) {
       let vx = 0, vz = 0; n.fleeT -= dt;
-      if (n.fleeT > 0) { let dx = t.x - pp.x, dz = t.z - pp.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (Math.abs(t.x) > 250) dx = -Math.sign(t.x); if (Math.abs(t.z) > 250) dz = -Math.sign(t.z); vx = dx * 5.2; vz = dz * 5.2; }
+      if (n.cop) { const v = copBrain(n, t, pp, dt); vx = v[0]; vz = v[1]; }
+      else if (n.fleeT > 0) { let dx = t.x - pp.x, dz = t.z - pp.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (!onLand(t.x + dx * 14, t.z + dz * 14, 4)) { dx = -dx; dz = -dz; } vx = dx * 5.2; vz = dz * 5.2; }
       else if (n.idleT > 0) n.idleT -= dt;
       else { if (!n.tgt) n.tgt = nextSpot(n); const dx = n.tgt[0] - t.x, dz = n.tgt[1] - t.z, l = Math.hypot(dx, dz); if (l < 1.5) { n.tgt = null; n.idleT = Math.random() * 4; } else { vx = dx / l * 1.35; vz = dz / l * 1.35; } }
       const want = Math.hypot(vx, vz); speed = Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.walkDir = -(n.walkDir || 1); n.tgt = nextSpot(n); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
@@ -1299,7 +1311,7 @@ function takeCar(X) {
   car.body.setTranslation({ x: xt.x, y: xt.y, z: xt.z }, true); car.body.setRotation(xr, true); car.body.setLinvel(xv, true); car.body.setAngvel({ x: 0, y: 0, z: 0 }, true); for (const w of car.wheels) { w.w = 0; w.comp = 0; w.kap = w.alp = 0; w.skidLast = null; } car.gear = 1; car.rpm = IDLE; car.reverse = false;
   for (const rb of DMG.loose) { const i = bodies.findIndex(b => b.body === rb); if (i >= 0) { scene.remove(bodies[i].mesh); bodies.splice(i, 1); } world.removeRigidBody(rb); } DMG.loose.length = 0;
   buildCarMesh(xs.color, xs.variant);
-  if (wasDriving) { const sx = xt.x + Math.cos(yaw) * 2.2, sz = xt.z - Math.sin(yaw) * 2.2, n = spawnNPC(sx, sz, null); n.fleeT = 14; alarm(V3(xt.x, xt.y, xt.z), 18); } // the driver is thrown out and runs
+  if (wasDriving) { crime(X.cop ? 30 : 12, V3(xt.x, xt.y, xt.z), !!X.cop); const sx = xt.x + Math.cos(yaw) * 2.2, sz = xt.z - Math.sin(yaw) * 2.2, n = spawnNPC(sx, sz, null); n.fleeT = 14; alarm(V3(xt.x, xt.y, xt.z), 18); } // the driver is thrown out and runs
 }
 function removeTCar(c) { const i = bodies.findIndex(b => b.body === c.rb); if (i >= 0) { scene.remove(bodies[i].mesh); bodies.splice(i, 1); } for (const m of c.g.children) if (m.userData.paint) m.material.dispose(); world.removeRigidBody(c.rb); TRAF.splice(TRAF.indexOf(c), 1); }
 // junctions: where one road's end meets another road
@@ -1317,20 +1329,98 @@ function trafficStep(dt) {
   tStepN++;
   for (let n = TRAF.length - 1; n >= 0; n--) { const c = TRAF[n]; if (c.mode !== 'drive') continue; const t = c.rb.translation(), lv = c.rb.linvel();
     if (Math.hypot(lv.x - c.cv.x, lv.z - c.cv.z) > 3 || Math.abs(lv.y - c.cv.y) > 5) { wreckTCar(c); continue; }   // something hit it, or it hit something
-    let r = c.r; for (let k = 0; k < 3; k++) { const a = along(r, c.i, c.dir, c.lane), s2 = r.S[c.i + c.dir]; if (!s2) break; const b = along(r, c.i + c.dir, c.dir, c.lane); if (Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z)) { c.i += c.dir; const J = r.J[c.i]; if (J && Math.random() < .4) { const o = J[Math.random() * J.length | 0]; c.r = r = o.r; c.i = o.i; c.dir = o.dir; c.lane = laneOf(r); break; } } else break; }
-    if (!r.S[c.i + c.dir * 3]) { const o = r.ends[c.dir > 0 ? 1 : 0]; if (o.length) { const k = o[Math.random() * o.length | 0]; c.r = r = k.r; c.i = k.i; c.dir = k.dir; c.lane = laneOf(r); } else c.dir = -c.dir; }
+    let r = c.r; for (let k = 0; k < 3; k++) { const a = along(r, c.i, c.dir, c.lane), s2 = r.S[c.i + c.dir]; if (!s2) break; const b = along(r, c.i + c.dir, c.dir, c.lane); if (Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z)) { c.i += c.dir; const J = r.J[c.i], o = J && (c.cop ? copPick(c, J) : Math.random() < .4 ? J[Math.random() * J.length | 0] : null); if (o) { c.r = r = o.r; c.i = o.i; c.dir = o.dir; c.lane = laneOf(r); break; } } else break; }
+    if (!r.S[c.i + c.dir * 3]) { const o = r.ends[c.dir > 0 ? 1 : 0]; if (o.length) { const k = c.cop ? copPick(c, o, true) : o[Math.random() * o.length | 0]; c.r = r = k.r; c.i = k.i; c.dir = k.dir; c.lane = laneOf(r); } else c.dir = -c.dir; }
     const ti = clamp(c.i + c.dir * 3, 0, r.S.length - 1), tg = along(r, ti, c.dir, c.lane), hd = Math.atan2(tg.x - t.x, tg.z - t.z), diff = Math.atan2(Math.sin(hd - c.yaw), Math.cos(hd - c.yaw));
     c.yaw += clamp(diff * 4, -1, 1) * Math.min(2.2, c.v / 2.2) * dt; const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), gh = groundH(t.x, t.z), gh2 = groundH(t.x + sy * 3, t.z + cy * 3);
     if ((tStepN + c.k) % 8 === 0) { const sl = (gh2 - gh) / 3; _tray.origin.x = t.x + sy * 2.7; _tray.origin.y = t.y + sl * 2.7; _tray.origin.z = t.z + cy * 2.7; _tray.dir.x = sy; _tray.dir.y = sl; _tray.dir.z = cy; c.blocked = !!world.castRay(_tray, 3.5 + c.v * .75, true, undefined, undefined, undefined, c.rb); }
-    c.pushT -= dt; const stop = c.blocked && c.pushT <= 0; if (stop && c.v < .3) { c.blockT += dt; if (c.blockT > 5) { c.blockT = 0; c.pushT = 2.5; } } else if (!c.blocked) c.blockT = 0;
-    const vt = stop ? 0 : vmaxOf(r) * clamp(1 - Math.abs(diff) * .9, .3, 1) * (c.pushT > 0 ? .4 : 1); c.v += clamp(vt - c.v, -10 * dt, 3 * dt);
+    c.pushT -= dt; const stop = (c.blocked && !c.cop && c.pushT <= 0) || c.halt; if (stop && c.v < .3) { c.blockT += dt; if (c.blockT > 5) { c.blockT = 0; c.pushT = 2.5; } } else if (!c.blocked) c.blockT = 0;
+    const vt = stop ? 0 : (c.cop ? 25 : vmaxOf(r)) * clamp(1 - Math.abs(diff) * .9, .3, 1) * (c.pushT > 0 ? .4 : 1); c.v += clamp(vt - c.v, -12 * dt, (c.cop ? 7 : 3) * dt);
     c.cv.x = sy * c.v; c.cv.z = cy * c.v; c.cv.y = clamp((gh + .47 - t.y) * 12, -6, 6); c.rb.setLinvel(c.cv, true); c.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
     _q.setFromEuler(_te.set(-Math.atan2(gh2 - gh, 3), c.yaw, 0, 'YXZ')); c.rb.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }, true);
     if (t.y < -30) { removeTCar(c); spawnTraffic(); } }
 }
 const _te = new THREE.Euler();
+// ================= money and the wanted level =================
+// heat comes from crimes someone saw; crimes against civilians alone never get you past two stars, the rest has to be earned against the police
+const WANT = { heat: 0, stars: 0, seen: 99, last: V3(), cash: 0, hp: 100, shotT: 0, spawnT: 0, msgT: 0, hitA: 0, hud: '' }, STAR_AT = [0, 10, 40, 120, 300, 650, 1200], CASH = [];
+const COPT = [null, { hp: 100, run: 5.8, range: 26, rate: .95, dmg: 7, acc: .5, pitch: 1.0, tint: 0x3a55c8, car: [0xf4f4f4, 1, true] }, { hp: 200, run: 5.6, range: 30, rate: .2, dmg: 3, acc: .42, pitch: 1.5, tint: 0x2a2b33, car: [0x1c2a4a, 2, true] },
+  { hp: 160, run: 6.2, range: 40, rate: .45, dmg: 9, acc: .5, pitch: .8, tint: 0x55555e, car: [0x0c0c0e, 1, false] }, { hp: 260, run: 6, range: 45, rate: .32, dmg: 11, acc: .52, pitch: .65, tint: 0x5c7a3c, car: [0x4b5a32, 2, false] }];
+const tierNow = () => WANT.stars >= 6 ? 4 : WANT.stars >= 5 ? 3 : WANT.stars >= 4 ? 2 : 1;
+function crime(pts, pos, cop, victim, r = 36) {
+  if (!cop && WANT.stars === 0 && !NPCS.some(n => !n.dead && n !== victim && n.pos().distanceTo(pos) < r)) return; // nobody saw it
+  if (pts === 3) { if (WANT.shotT > 0) return; WANT.shotT = 1; }
+  const was = WANT.stars; WANT.heat = cop ? WANT.heat + pts : Math.max(WANT.heat, Math.min(WANT.heat + pts, STAR_AT[3] - 1));
+  WANT.stars = STAR_AT.filter(v => WANT.heat >= v).length - 1; if (was === 0 && WANT.stars > 0) { WANT.seen = 0; WANT.last.copy(herePos()); WANT.spawnT = 1.5; }
+}
+function dropCash(x, z, v) { const m = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: 0x3fae55, emissive: 0x1d6a2c, roughness: .6 })); m.scale.set(.42, .05, .2); m.position.set(x + Math.random() - .5, groundH(x, z) + .25, z + Math.random() - .5); scene.add(m); CASH.push({ m, v: Math.round(v), t: 0 }); }
+function hurtPlayer(d) { if (WANT.msgT > 0) return; WANT.hp -= d; WANT.hitA = 1; if (WANT.hp <= 0) endRun('WASTED', .1); }
+function clearCops() { for (const n of [...NPCS]) if (n.cop && !n.dead) removeNPC(n); for (const c of [...TRAF]) if (c.cop) removeTCar(c); }
+function endRun(msg, cut) { if (!WANT.pend && WANT.msgT <= 0) WANT.pend = [msg, cut]; } // carried out at the end of the frame, once nobody is mid-update
+function doEndRun(msg, cut) { // wasted or busted: lose a cut of your cash and your stars, wake up back in town
+  WANT.msgT = 3; $('hmsg').textContent = msg; $('hmsg').style.display = 'block'; WANT.cash = Math.floor(WANT.cash * (1 - cut)); WANT.heat = 0; WANT.stars = 0; WANT.hp = 100; clearCops();
+  if (PL.mode === 'car') { car.body.setLinvel({ x: 0, y: 0, z: 0 }, true); toggleCar(); } PL.body.setTranslation({ x: SPAWN.px, y: terrainH(SPAWN.px, SPAWN.pz) + 1.1, z: SPAWN.pz }, true); PL.vy = 0; PL.vx = PL.vz = 0;
+}
+function copLOS(n, t, pp, d) { _tray.origin.x = t.x; _tray.origin.y = t.y + .6; _tray.origin.z = t.z; const dy = pp.y + .3 - t.y - .6, l = Math.hypot(d, dy) || 1; _tray.dir.x = (pp.x - t.x) / l; _tray.dir.y = dy / l; _tray.dir.z = (pp.z - t.z) / l; const h = world.castRay(_tray, l, true, undefined, undefined, undefined, n.rb); return !h || h.timeOfImpact > l - (PL.mode === 'car' ? 3 : 1.3); }
+function spawnCop(x, z, tier) { const n = spawnNPC(x, z, null), T = COPT[tier]; n.cop = tier; n.hp = T.hp; n.fireT = 1 + Math.random(); n.fleeT = 0; n.idleT = 0; const tint = new THREE.Color(T.tint); n.model.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.lerp(tint, .78); } }); return n; }
+function copBrain(n, t, pp, dt) { // run at where you were last seen; one star tries to grab you, two and up shoot
+  const T = COPT[n.cop], dp = Math.hypot(pp.x - t.x, pp.z - t.z); n.losT = (n.losT || 0) - dt; if (n.losT <= 0) { n.losT = .35 + Math.random() * .2; n.los = dp < 75 && copLOS(n, t, pp, dp); } if (n.los) { WANT.seen = 0; WANT.last.copy(pp); }
+  if (WANT.stars === 0) { n.cop = 0; n.tgt = null; return [0, 0]; } // called off: back to walking the beat
+  const g = n.los ? pp : WANT.last, dx = g.x - t.x, dz = g.z - t.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+  if (n.sideT > 0) { n.sideT -= dt; return [-uz * n.side * 5 + ux * 1.5, ux * n.side * 5 + uz * 1.5]; } if (n.stuckT > .6) { n.sideT = 1; n.side = Math.random() < .5 ? 1 : -1; }
+  if (WANT.stars < 2) { if (PL.mode === 'foot' && n.los && dp < 1.9 && Math.abs(pp.y - t.y) < 2) { n.bustT = (n.bustT || 0) + dt; if (n.bustT > 1) endRun('BUSTED', .15); } else n.bustT = 0; return d > 1.3 ? [ux * T.run, uz * T.run] : [0, 0]; }
+  n.fireT -= dt; if (n.los && dp < T.range && n.fireT <= 0) { n.fireT = T.rate * (.8 + Math.random() * .5); const inCar = PL.mode === 'car', sp = inCar ? speedOf() : Math.hypot(PL.vx || 0, PL.vz || 0); playOnce('pistol', clamp(.5 - dp / 90, .05, .5), T.pitch);
+    if (Math.random() < clamp(T.acc - dp / 55 - sp * .025, .06, T.acc) * (inCar ? .6 : 1)) hurtPlayer(T.dmg * (inCar ? .5 : 1)); }
+  if (!n.los || dp > T.range * .65) return d > 2 ? [ux * T.run, uz * T.run] : [0, 0];
+  n.yaw = Math.atan2(ux, uz) + TUNE.face; return [0, 0];
+}
+function copPick(c, opts, must) { const g = WANT.last, sc = (r, i, dir) => { const s = r.S[clamp(i + dir * 15, 0, r.S.length - 1)]; return Math.hypot(s.x - g.x, s.z - g.z); }; let best = must ? null : undefined, bd = must ? 1e9 : sc(c.r, c.i, c.dir) - 4;
+  for (const o of opts) { const d = sc(o.r, o.i, o.dir); if (d < bd) { bd = d; best = o; } } return best || (must ? opts[0] : null); }
+function spawnCopCar(tier) { const hp = herePos(), T = COPT[tier]; for (let tries = 0; tries < 80; tries++) { const r = ROADS[Math.random() * ROADS.length | 0]; if (r.kind === 'stub' || r.S.length < 30) continue; const i = 8 + Math.floor(Math.random() * (r.S.length - 16)), s = r.S[i], d = Math.hypot(s.x - hp.x, s.z - hp.z); if (d < 90 || d > 230) continue;
+    const dir = Math.hypot(r.S[i + 5].x - hp.x, r.S[i + 5].z - hp.z) < Math.hypot(r.S[i - 5].x - hp.x, r.S[i - 5].z - hp.z) ? 1 : -1, lane = laneOf(r), p = along(r, i, dir, lane); if (TRAF.some(c => { const t = c.rb.translation(); return Math.hypot(t.x - p.x, t.z - p.z) < 12; })) continue;
+    const c = makeTCar(p.x, p.z, Math.atan2(s.tx * dir, s.tz * dir), 'drive', { color: T.car[0], variant: T.car[1] }); c.r = r; c.i = i; c.dir = dir; c.lane = lane; c.rb.setGravityScale(0, true); c.col.setCollisionGroups(0x00027fff); c.cop = tier; c.bestD = d; c.stallT = 0;
+    if (T.car[2]) { c.bar = [0xff2020, 0x2040ff].map((col, k) => { const m = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2 })); m.scale.set(.5, .14, .26); m.position.set(k ? .3 : -.3, .84, -.35); c.g.add(m); return m; }); } return c; } }
+// ---- San Andreas-style HUD: weapon, clock, health, money and stars top right; radar bottom left; area and vehicle names bottom right
+const HUDS = { key: '', n: 0, zone: '', zoneT: 0, veh: '', vehT: 0, clock: 18.5 * 60, rc: null };
+function areaName(x, z) { const Z = zoneAt(x, z); if (Z) return Z.name === 'beach' ? 'Vice Beach' : 'Downtown'; if (Math.max(Math.abs(x), Math.abs(z)) > HALF) { const n = nearRoad(x, z); return n && n.d < 6 ? n.s.r.name : HUDS.zone; } if (drainD(x, z) < 20) return 'Storm Drain'; if (Math.abs(x - LOT.x) < LOT.hx && Math.abs(z - LOT.z) < LOT.hz) return 'Stunt Yard'; if (z < -150) return 'The Heights'; if (x < -150 && z > 140) return 'The Docks'; if (Math.abs(z - 50) < 45 && Math.abs(x) < 190) return 'Boulevard'; return x > 60 ? 'East Side' : x < -130 ? 'West Side' : z > 90 ? 'Southside' : 'Midtown'; }
+function hudUpdate(dt) {
+  const hp = herePos(), W = PL.W, inCar = PL.mode === 'car'; HUDS.clock = (HUDS.clock + dt) % 1440; HUDS.n++;
+  const flash = WANT.stars > 0 && WANT.seen > 6 && (performance.now() / 250 | 0) % 2, cm = Math.floor(HUDS.clock), key = [WANT.stars, flash, WANT.cash, Math.ceil(WANT.hp), cm, W.id, W.ammo, inCar].join('|');
+  if (key !== HUDS.key) { HUDS.key = key; $('hstars').innerHTML = WANT.stars ? [0, 1, 2, 3, 4, 5].map(k => `<span style="color:${k < WANT.stars && !flash ? '#906210' : '#2a2a2a'}">★</span>`).reverse().join('') : ''; $('hstars').style.color = '#906210';
+    $('hcash').textContent = '$' + String(WANT.cash).padStart(8, '0'); $('hhp').style.width = Math.max(0, WANT.hp) + '%'; $('hclock').textContent = String(cm / 60 | 0).padStart(2, '0') + ':' + String(cm % 60).padStart(2, '0');
+    $('hwep').innerHTML = inCar ? '' : `<span style="font-size:15px;color:#fff">${W.id.toUpperCase()}</span>` + (W.melee ? '' : `<span style="color:#9fc2e8;font-size:17px;margin-top:4px">${W.ammo}</span>`); }
+  if (HUDS.n % 20 === 0) { const z = areaName(hp.x, hp.z); if (z && z !== HUDS.zone) { HUDS.zone = z; HUDS.zoneT = 4; $('hzone').textContent = z; $('hzone').style.opacity = 1; }
+    const v = inCar ? ['Coupe', 'Sedan', 'Wagon'][car.skin.variant || 0] : ''; if (v !== HUDS.veh) { HUDS.veh = v; if (v) { HUDS.vehT = 3; $('hveh').textContent = v; $('hveh').style.opacity = 1; } else HUDS.vehT = .01; } }
+  if (HUDS.zoneT > 0 && (HUDS.zoneT -= dt) <= 0) $('hzone').style.opacity = 0; if (HUDS.vehT > 0 && (HUDS.vehT -= dt) <= 0) $('hveh').style.opacity = 0;
+  if (HUDS.n % 4) return; // the radar: roads around you, turned so the way you face is up
+  const g = HUDS.rc || (HUDS.rc = $('hradar').getContext('2d')), R = 100, RNG = 150, k = R / RNG; let fx, fz; if (inCar) { const f = V3(0, 0, 1).applyQuaternion(carGroup.quaternion); const l = Math.hypot(f.x, f.z) || 1; fx = f.x / l; fz = f.z / l; } else { fx = -Math.sin(PL.yaw); fz = -Math.cos(PL.yaw); }
+  const sx = (x, z) => R + ((x - hp.x) * -fz + (z - hp.z) * fx) * k, sy = (x, z) => R - ((x - hp.x) * fx + (z - hp.z) * fz) * k;
+  g.clearRect(0, 0, 200, 200); g.fillStyle = onLand(hp.x, hp.z) ? 'rgba(74,92,62,.8)' : 'rgba(40,60,84,.8)'; g.fillRect(0, 0, 200, 200); g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const r of ROADS) { g.strokeStyle = r.kind === 'hwy' || r.kind === 'main' ? '#c9c9c9' : '#a2a2a2'; g.lineWidth = Math.max(3, r.w * k * 1.1); let open = false; g.beginPath(); for (let i = 0; i < r.S.length; i += 3) { const s = r.S[i]; if (Math.abs(s.x - hp.x) > RNG * 1.5 || Math.abs(s.z - hp.z) > RNG * 1.5) { open = false; continue; } if (open) g.lineTo(sx(s.x, s.z), sy(s.x, s.z)); else { g.moveTo(sx(s.x, s.z), sy(s.x, s.z)); open = true; } } g.stroke(); }
+  const blip = (x, z, col, sz) => { let px = sx(x, z) - R, py = sy(x, z) - R; const l = Math.hypot(px, py); if (l > R - 8) { px *= (R - 8) / l; py *= (R - 8) / l; } g.fillStyle = '#000'; g.fillRect(R + px - sz / 2 - 1.5, R + py - sz / 2 - 1.5, sz + 3, sz + 3); g.fillStyle = col; g.fillRect(R + px - sz / 2, R + py - sz / 2, sz, sz); };
+  for (const c of CASH) if (Math.hypot(c.m.position.x - hp.x, c.m.position.z - hp.z) < RNG) blip(c.m.position.x, c.m.position.z, '#3fd45a', 4);
+  const bl = (performance.now() / 300 | 0) % 2 ? '#3a6cff' : '#ff3030'; for (const n of NPCS) if (n.cop && !n.dead) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) < RNG * 2) blip(t.x, t.z, bl, 6); } for (const c of TRAF) if (c.cop) { const t = c.rb.translation(); blip(t.x, t.z, bl, 9); }
+  blip(hp.x, hp.z - 1e5, '#e8e8e8', 11); { const px = sx(hp.x, hp.z - 1e5) - R, py = sy(hp.x, hp.z - 1e5) - R, l = Math.hypot(px, py); g.fillStyle = '#000'; g.font = '900 10px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', R + px * (R - 8) / l, R + py * (R - 8) / l + .5); }
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(R, R - 9); g.lineTo(R + 6, R + 7); g.lineTo(R, R + 3); g.lineTo(R - 6, R + 7); g.closePath(); g.stroke(); g.fill();
+}
+function wantedUpdate(dt) {
+  if (WANT.pend) { doEndRun(...WANT.pend); WANT.pend = null; }
+  const hp = herePos(), st = WANT.stars; WANT.seen += dt; WANT.shotT -= dt;
+  if (st > 0 && WANT.seen > 6 + st * 7) { WANT.heat = 0; WANT.stars = 0; } // lost them
+  if (st === 0 && WANT.hp < 100) WANT.hp = Math.min(100, WANT.hp + 3 * dt);
+  if (st > 0 && WANT.msgT <= 0) { WANT.spawnT -= dt; if (WANT.spawnT <= 0) { WANT.spawnT = 3.2 - st * .3; const tier = tierNow(), foot = NPCS.filter(n => n.cop && !n.dead).length, cars = TRAF.filter(c => c.cop).length;
+      if (st >= 2 && cars < [0, 0, 1, 2, 3, 3, 4][st]) spawnCopCar(tier);
+      else if (foot < [0, 2, 3, 4, 5, 6, 7][st]) { let s; for (let k = 0; k < 14; k++) { s = randSpot(); if (Math.hypot(s[0] - hp.x, s[1] - hp.z) < 120) break; } if (Math.hypot(s[0] - hp.x, s[1] - hp.z) < 300) spawnCop(s[0], s[1], tier); } } }
+  for (const c of [...TRAF]) { if (!c.cop) continue; const t = c.rb.translation(), d = Math.hypot(t.x - WANT.last.x, t.z - WANT.last.z), dp = Math.hypot(t.x - hp.x, t.z - hp.z); if (c.bar) { const on = (performance.now() / 180 | 0) % 2; c.bar[0].material.emissiveIntensity = on ? 3 : .1; c.bar[1].material.emissiveIntensity = on ? .1 : 3; }
+    if (dp < 60) { WANT.seen = 0; WANT.last.copy(hp); }
+    if (c.mode === 'drive' && st > 0) { if (d < c.bestD - 2) { c.bestD = d; c.stallT = 0; } else c.stallT += dt; if (c.stallT > 3) { if (d < 70) c.halt = true; else { c.dir = -c.dir; c.stallT = 0; c.bestD = d; } } if (d < 17 || (c.bestD < 60 && d > c.bestD + 5)) c.halt = true; if (!(c.halt && c.v < 1.2)) continue; wreckTCar(c); }
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); if (st > 0) for (const e of [-1, 1]) spawnCop(t.x + cy * e * 1.9, t.z - sy * e * 1.9, c.cop); c.cop = 0; } // stopped or crashed: the crew gets out
+  for (let i = CASH.length - 1; i >= 0; i--) { const k = CASH[i]; k.t += dt; k.m.rotation.y += dt * 2.5; const d = Math.hypot(k.m.position.x - hp.x, k.m.position.z - hp.z); if (d < (PL.mode === 'car' ? 2.8 : 1.5) && Math.abs(k.m.position.y - hp.y) < 3) WANT.cash += k.v; else if (k.t < 90) continue; scene.remove(k.m); k.m.material.dispose(); CASH.splice(i, 1); }
+  if (WANT.msgT > 0) { WANT.msgT -= dt; if (WANT.msgT <= 0) $('hmsg').style.display = 'none'; } if (WANT.hitA > 0) { WANT.hitA = Math.max(0, WANT.hitA - dt * 2.2); $('hhit').style.opacity = WANT.hitA; }
+  hudUpdate(dt);
+}
 function trafficUpdate(dt) { // slow housekeeping, once a frame: clear old wrecks far from the player and keep the streets stocked
-  FOLLOW.t += dt; if (FOLLOW.t > 1) { FOLLOW.t = 0; const hp = herePos(); for (const n of [...NPCS]) if (!n.dead && !n.parts) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 420) { removeNPC(n); const sp = randSpot(); spawnNPC(sp[0], sp[1], sp[2]); } } for (const c of [...TRAF]) if (c.mode === 'drive') { const t = c.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 520) removeTCar(c); } } // people and traffic follow you from area to area
+  FOLLOW.t += dt; if (FOLLOW.t > 1) { FOLLOW.t = 0; const hp = herePos(); for (const n of [...NPCS]) if (!n.dead && !n.parts) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 420) { removeNPC(n); if (!n.cop) { const sp = randSpot(); spawnNPC(sp[0], sp[1], sp[2]); } } } for (const c of [...TRAF]) if (c.mode === 'drive') { const t = c.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 520) removeTCar(c); } } // people and traffic follow you from area to area
   const pp = PL.mode === 'foot' ? plPos() : car.body.translation(); let driving = 0, free = 0;
   for (let n = TRAF.length - 1; n >= 0; n--) { const c = TRAF[n]; if (c.mode === 'drive') driving++; else if (c.mode === 'free') { free++; c.freeT += dt; const t = c.rb.translation(); if (t.y < -30 || (c.freeT > 25 && Math.hypot(t.x - pp.x, t.z - pp.z) > 70)) removeTCar(c); } }
   if (free > 8) { const old = TRAF.filter(c => c.mode === 'free').sort((a, b) => b.freeT - a.freeT)[0]; if (old) removeTCar(old); }
@@ -1407,12 +1497,12 @@ function render(dt) {
   for (const w of car.wheels) { const drop = w.grounded ? (P.restLen + CAR.r - w.comp) - CAR.r : P.restLen; w.vis.steer.position.set(w.hp.x, w.hp.y - drop, w.hp.z); w.vis.steer.rotation.y = w.steer; w.vis.spin.rotation.x += w.w * dt; }
   if (car.steerWheel) car.steerWheel.rotation.y = -(car.steerA || 0) * 6; for (const t of car.taillights) t.material.emissive.setHex(car.brake > .1 || car.hb ? 0xff2a1a : 0x3a0000);
   { const f = PL.mode === 'foot' ? plPos() : V3(tr.x, tr.y, tr.z); sun.position.set(f.x + SUNV[0], f.y + SUNV[1], f.z + SUNV[2]); sun.target.position.copy(f); }
-  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); trainUpdate(); itemsUpdate(); lightsUpdate(); coronasUpdate(dt); sunUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); renderer.render(scene, camera);
+  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); trainUpdate(); itemsUpdate(); lightsUpdate(); coronasUpdate(dt); sunUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); wantedUpdate(dt); renderer.render(scene, camera);
 }
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { takeCar, TPL, ZONES, herePos, FOLLOW, spawnTraffic, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { takeCar, TPL, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
