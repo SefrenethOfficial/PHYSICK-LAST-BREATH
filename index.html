@@ -29,7 +29,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 await RAPIER.init();
 
-const GLB = {}; { const L = new GLTFLoader(); [GLB.cop, GLB.crowbar] = await Promise.all([L.loadAsync('models/metrocop.glb'), L.loadAsync('models/crowbar.glb')]); }
+const GLB = {}; { const L = new GLTFLoader(); [GLB.cop, GLB.crowbar, GLB.sci] = await Promise.all([L.loadAsync('models/metrocop.glb'), L.loadAsync('models/crowbar.glb'), L.loadAsync('models/scientist.glb')]); }
+// older Sketchfab exports keep their colour texture in a spec-gloss extension that three no longer reads: wire it up by hand
+for (const g of Object.values(GLB)) { const mats = g.parser.json.materials || []; for (let i = 0; i < mats.length; i++) { const ex = mats[i].extensions && mats[i].extensions.KHR_materials_pbrSpecularGlossiness; if (!ex || !ex.diffuseTexture) continue; const tex = await g.parser.getDependency('texture', ex.diffuseTexture.index); tex.colorSpace = THREE.SRGBColorSpace; const name = mats[i].name; g.scene.traverse(o => { if (o.isMesh && o.material && o.material.name === name) { o.material.map = tex; o.material.color.set(0xffffff); o.material.metalness = 0; o.material.roughness = .8; o.material.needsUpdate = true; } }); } }
 // ============================================================ helpers
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -476,7 +478,7 @@ function audioUpdate(dt) { if (!AC.ctx) return; if (AC.engine) { AC.engine.s.pla
 const keys = {}; let camMode = 0, orbit = { yaw: 0, pitch: .18, drag: false, user: 0 }, mouse = { x: 0, y: 0 };
 addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; initAudio();
   if (e.code === 'KeyE') toggleCar(); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1);
-  if (PL.mode === 'foot') { if (e.code === 'KeyR') reload(); if (e.code === 'KeyQ') throwCrate(); if (e.code === 'KeyP') spawnProps(); return; }
+  if (PL.mode === 'foot') { if (e.code === 'KeyV') SCI.tp = !SCI.tp; if (e.code === 'KeyR') reload(); if (e.code === 'KeyQ') throwCrate(); if (e.code === 'KeyP') spawnProps(); return; }
   if (e.code === 'KeyR') { resetCar(); note('RESET'); } if (e.code === 'KeyF') flipCar(); if (e.code === 'KeyC') { camMode = (camMode + 1) % 3; note(['CHASE CAM', 'BONNET CAM', 'ORBIT CAM'][camMode]); }
   if (e.code === 'KeyQ') throwCrate(); if (e.code === 'KeyP') { spawnProps(); note('PROPS RESET'); }
   if (e.code === 'KeyG') { car.auto = !car.auto; note(car.auto ? 'AUTOMATIC' : 'MANUAL'); }
@@ -514,12 +516,12 @@ function footStep(dt) {
 }
 function toggleCar() {
   const c = car.body.translation(), rot = car.body.rotation(), q = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
-  if (PL.mode === 'foot') { if (plPos().distanceTo(V3(c.x, c.y, c.z)) > 5.5) return; PL.mode = 'car'; PL.col.setEnabled(false); vm.visible = false; $('xh').style.display = 'none'; camera.fov = 62; camera.updateProjectionMatrix(); car.camH = undefined; camPos.copy(camera.position); }
-  else { if (speedOf() > 6) return; const side = V3(1, 0, 0).applyQuaternion(q), fw = V3(0, 0, 1).applyQuaternion(q), p = V3(c.x, c.y, c.z).addScaledVector(side, 1.9); p.y = Math.max(p.y, terrainH(p.x, p.z)) + 1.1; PL.body.setTranslation(p, true); PL.col.setEnabled(true); PL.vy = 0; PL.vx = PL.vz = 0; PL.yaw = Math.atan2(-fw.x, -fw.z); PL.pitch = 0; PL.mode = 'foot'; vm.visible = true; $('xh').style.display = 'block'; camera.fov = 74; camera.updateProjectionMatrix(); }
+  if (PL.mode === 'foot') { if (plPos().distanceTo(V3(c.x, c.y, c.z)) > 5.5) return; PL.mode = 'car'; PL.col.setEnabled(false); $('xh').style.display = 'none'; camera.fov = 62; camera.updateProjectionMatrix(); car.camH = undefined; camPos.copy(camera.position); }
+  else { if (speedOf() > 6) return; const side = V3(1, 0, 0).applyQuaternion(q), fw = V3(0, 0, 1).applyQuaternion(q), p = V3(c.x, c.y, c.z).addScaledVector(side, 1.9); p.y = Math.max(p.y, terrainH(p.x, p.z)) + 1.1; PL.body.setTranslation(p, true); PL.col.setEnabled(true); PL.vy = 0; PL.vx = PL.vz = 0; PL.yaw = Math.atan2(-fw.x, -fw.z); PL.pitch = 0; PL.mode = 'foot'; $('xh').style.display = 'block'; camera.fov = 74; camera.updateProjectionMatrix(); }
 }
 // ---- view models
 scene.add(camera); const vm = new THREE.Group(); camera.add(vm); const vmCrow = new THREE.Group(), vmGun = new THREE.Group(); vm.add(vmCrow, vmGun);
-{ const g = GLB.crowbar.scene; const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(V3()), sz = bb.getSize(V3()), s = .72 / Math.max(sz.x, sz.y, sz.z); const h = new THREE.Group(); g.position.copy(c).negate(); h.add(g); h.scale.setScalar(s); h.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); PL.crowAxis = sz.x > sz.y && sz.x > sz.z ? 'x' : sz.y > sz.z ? 'y' : 'z'; vmCrow.add(h); PL.crowH = h; }
+{ const g = GLB.crowbar.scene; const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(V3()), sz = bb.getSize(V3()), s = .95 / Math.max(sz.x, sz.y, sz.z); const h = new THREE.Group(); g.position.copy(c).negate(); h.add(g); h.scale.setScalar(s); h.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); PL.crowAxis = sz.x > sz.y && sz.x > sz.z ? 'x' : sz.y > sz.z ? 'y' : 'z'; vmCrow.add(h); PL.crowH = h; }
 { const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: .9, roughness: .3, envMap: ENVMAP }), dk = new THREE.MeshStandardMaterial({ color: 0x33363b, metalness: .8, roughness: .4, envMap: ENVMAP }), wood = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: .7 });
   const add = (geo, m, x, y, z, rx = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); k.rotation.x = rx; vmGun.add(k); return k; };
   add(new THREE.CylinderGeometry(.013, .013, .2, 10).rotateX(Math.PI / 2), steel, 0, .03, -.19);            // barrel
@@ -532,19 +534,20 @@ scene.add(camera); const vm = new THREE.Group(); camera.add(vm); const vmCrow = 
   add(new THREE.TorusGeometry(.018, .003, 5, 12, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI), dk, 0, -.012, -.02); // trigger guard
   PL.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0xffc060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); PL.flash.position.set(0, .03, -.34); PL.flash.scale.setScalar(.28); vmGun.add(PL.flash);
   PL.flashL = new THREE.PointLight(0xffb060, 0, 14); PL.flashL.position.set(0, .05, -.6); vmGun.add(PL.flashL); }
-const VM = { crow: [.3, -.34, -.5, -.9, .25, .35], gun: [.2, -.2, -.42] };
+const VM = { crow: [.13, -.02, -.5, -.95, .1, .4], gun: [.15, -.17, -.4] };
 function setWeapon(k) { PL.weapon = k; vmCrow.visible = k === 0; vmGun.visible = k === 1; PL.raise = 0; }
 function vmUpdate(dt) {
   PL.swingT += dt; PL.fireT += dt; PL.kick *= Math.exp(-dt * 9); PL.raise = Math.min(1, (PL.raise || 0) + dt * 5);
   const bobY = Math.sin(PL.bob) * .012, bobX = Math.cos(PL.bob * .5) * .008, drop = (1 - PL.raise) * -.25;
-  if (PL.weapon === 0) { const s = PL.swingT < .42 ? Math.sin(PL.swingT / .42 * Math.PI) : 0, [x, y, z, rx, ry, rz] = VM.crow; vmCrow.position.set(x + bobX - s * .22, y + bobY + drop + s * .1, z - s * .28); vmCrow.rotation.set(rx - s * 1.3, ry + s * .5, rz + s * .6); }
+  if (PL.weapon === 0) { const s = PL.swingT < .32 ? Math.sin(Math.pow(PL.swingT / .32, .7) * Math.PI) : 0, [x, y, z, rx, ry, rz] = VM.crow; vmCrow.position.set(x + bobX - s * .34, y + bobY + drop + s * .06, z - s * .2); vmCrow.rotation.set(rx - s * 1.1, ry + s * .7, rz + s * 1.0); }
   else { let rl = 0; if (PL.reloadT > 0) { PL.reloadT -= dt; rl = Math.sin(clamp(1 - PL.reloadT / 1.4, 0, 1) * Math.PI); if (PL.reloadT <= 0) PL.ammo = 6; } const [x, y, z] = VM.gun; vmGun.position.set(x + bobX, y + bobY + drop - rl * .22 + PL.kick * .03, z + PL.kick * .09); vmGun.rotation.set(PL.kick * .7 - rl * .9, 0, rl * .5); }
+  { const [gx, gy, gz, rx, ry, rz] = HP.cr, sw = PL.swingT < .32 ? Math.sin(Math.pow(PL.swingT / .32, .7) * Math.PI) : 0; HANDS.cr.visible = PL.weapon === 0; HANDS.cr.position.set(gx, gy, gz).applyEuler(vmCrow.rotation).add(vmCrow.position); HANDS.cr.rotation.set(rx - sw * .5, ry + sw * .6, rz + sw * .6, 'YXZ'); }
   PL.flash.material.opacity = PL.fireT < .06 ? 1 : 0; PL.flash.material.rotation = PL.fireT * 40; PL.flashL.intensity = PL.fireT < .06 ? 40 : 0;
   if (PL.hitDue > 0 && PL.swingT >= PL.hitDue) { PL.hitDue = -1; hitScan(2.5, 50, 260, true); }
 }
 function attack() {
   if (PL.mode !== 'foot') return;
-  if (PL.weapon === 0) { if (PL.swingT < .5) return; PL.swingT = 0; PL.hitDue = .13; playOnce('swing', .5); }
+  if (PL.weapon === 0) { if (PL.swingT < .42) return; PL.swingT = 0; PL.hitDue = .09; playOnce('swing', .5); }
   else { if (PL.reloadT > 0 || PL.fireT < .38) return; if (PL.ammo <= 0) return reload(); PL.ammo--; PL.fireT = 0; PL.kick = 1; PL.pitch = Math.min(1.5, PL.pitch + .035); playOnce('pistol', .8); hitScan(300, 80, 520, false); alarm(plPos(), 45); }
 }
 function reload() { if (PL.weapon === 1 && PL.reloadT <= 0 && PL.ammo < 6) PL.reloadT = 1.4; }
@@ -629,7 +632,39 @@ function npcUpdate(dt) {
   }
 }
 for (let i = 0; i < NPC_N; i++) { const [x, z] = randSpot(); spawnNPC(x, z); }
-function footCamera(dt) { const p = plPos(); camera.position.set(p.x, p.y + .72 + Math.sin(PL.bob) * .025, p.z); camera.rotation.set(PL.pitch, PL.yaw, 0, 'YXZ'); }
+// ---- the player model (no skeleton: the mesh is bent in code) and first-person hands cut from it
+const SCI = { g: new THREE.Group(), tp: false, armA: .75 };
+{ const sc = GLB.sci.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), s = 1.8 / (bb.max.y - bb.min.y); const h = new THREE.Group(); sc.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); h.add(sc); h.scale.setScalar(s); SCI.g.add(h); SCI.g.visible = false; scene.add(SCI.g);
+  let body = null; sc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count) body = o; } });
+  SCI.body = body; SCI.base = body.geometry.attributes.position.array.slice(); const b2 = new THREE.Box3().setFromBufferAttribute(body.geometry.attributes.position); SCI.H = b2.max.z - b2.min.z > b2.max.y - b2.min.y ? 'z' : 'y'; SCI.bb = b2;
+  // first-person arms: the triangles past the elbow, moved so the hand is at the origin and the arm points away from the camera
+  body.updateMatrixWorld(true); const M4 = new THREE.Matrix4().copy(sc.matrixWorld).invert().multiply(body.matrixWorld), pos = body.geometry.attributes.position, uv = body.geometry.attributes.uv, idx = body.geometry.index, span = b2.max.x, cut = span * .47, handX = span * .84;
+  SCI.arm = side => { const P = [], U = [], v = V3(), cen = V3(), all = V3(); let nc = 0, na = 0; const tri = idx ? idx.count / 3 : pos.count / 3;
+    for (let t = 0; t < tri; t++) { const ids = [0, 1, 2].map(k => idx ? idx.getX(t * 3 + k) : t * 3 + k); if (!ids.every(i => SCI.base[i * 3] * side > cut)) continue; for (const i of ids) { v.fromArray(SCI.base, i * 3); if (v.x * side > handX) { cen.add(v.clone().applyMatrix4(M4)); nc++; } v.applyMatrix4(M4); all.add(v); na++; P.push(v.x, v.y, v.z); U.push(uv.getX(i), uv.getY(i)); } }
+    cen.divideScalar(Math.max(nc, 1)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); all.divideScalar(Math.max(na, 1)); const dir = cen.clone().sub(all).normalize(); g.translate(-cen.x, -cen.y, -cen.z); g.scale(s, s, s); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(dir, V3(0, 0, -1))); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, body.material); m.frustumCulled = false; const holder = new THREE.Group(); holder.add(m); return holder; };
+}
+function sciPose(swing) { // arms hang down, limbs swing
+  const p = SCI.body.geometry.attributes.position, B = SCI.base, bb = SCI.bb, zc = SCI.H === 'z', W = bb.max.x, top = zc ? bb.max.z : bb.max.y, bot = zc ? bb.min.z : bb.min.y, Ht = top - bot, sh = bot + Ht * .86, hip = bot + Ht * .56, sx = W * .29;
+  for (let i = 0; i < p.count; i++) { let x = B[i * 3], f = zc ? B[i * 3 + 1] : B[i * 3 + 2], u = zc ? B[i * 3 + 2] : B[i * 3 + 1]; const sd = x >= 0 ? 1 : -1;
+    const wa = clamp((Math.abs(x) - sx * .8) / (sx * .5), 0, 1);
+    if (wa > 0 && (u > hip || Math.abs(x) > W * .4)) { const a = -sd * SCI.armA * wa, dx = x - sd * sx, du = u - sh, c = Math.cos(a), s = Math.sin(a); x = sd * sx + dx * c - du * s; u = sh + dx * s + du * c; const b = sd * swing * .7 * wa, df = f, d2 = u - sh, c2 = Math.cos(b), s2 = Math.sin(b); f = df * c2 - d2 * s2; u = sh + df * s2 + d2 * c2; }
+    else if (u < hip) { const w = clamp((hip - u) / (Ht * .08), 0, 1), b = -sd * swing * w, du = u - hip, c = Math.cos(b), s = Math.sin(b), nf = f * c - du * s; u = hip + f * s + du * c; f = nf; }
+    p.setXYZ(i, x, zc ? f : u, zc ? u : f); }
+  p.needsUpdate = true;
+}
+sciPose(0);
+const HANDS = { cr: SCI.arm(-1), gr: SCI.arm(-1), gl: SCI.arm(1) };
+vm.add(HANDS.cr); vmGun.add(HANDS.gr, HANDS.gl);
+const HP = { cr: [0, -.2, 0, .3, .2, -1.25], gr: [.03, -.07, .05, -.12, .12, -1.45], gl: [-.04, -.09, .04, -.1, -.5, 1.35] };
+function placeHands() { for (const k of ['gr', 'gl']) { const [x, y, z, rx, ry, rz] = HP[k]; HANDS[k].position.set(x, y, z); HANDS[k].rotation.set(rx, ry, rz, 'YXZ'); } }
+placeHands();
+function sciUpdate(dt) {
+  SCI.g.visible = SCI.tp && PL.mode === 'foot'; vm.visible = !SCI.tp && PL.mode === 'foot'; if (!SCI.g.visible) return;
+  const p = plPos(); SCI.g.position.set(p.x, p.y - .9, p.z); SCI.g.rotation.y = PL.yaw + Math.PI; const sp = Math.hypot(PL.vx || 0, PL.vz || 0); sciPose(Math.sin(PL.bob * .9) * clamp(sp / 5, 0, 1) * .7);
+}
+function tpCamera() { const p = plPos().add(V3(0, .75, 0)), d = V3(0, 0, 1).applyEuler(new THREE.Euler(PL.pitch, PL.yaw, 0, 'YXZ')), right = V3(Math.cos(PL.yaw), 0, -Math.sin(PL.yaw)); const from = p.clone().addScaledVector(right, .5); let len = 3.4; const hit = world.castRay(new RAPIER.Ray(from, d), len, true, undefined, undefined, PL.col); if (hit) len = Math.max(.5, hit.timeOfImpact - .25); camera.position.copy(from).addScaledVector(d, len); camera.rotation.set(PL.pitch, PL.yaw, 0, 'YXZ'); }
+function footCamera(dt) { if (SCI.tp) return tpCamera(); const p = plPos(); camera.position.set(p.x, p.y + .72 + Math.sin(PL.bob) * .025, p.z); camera.rotation.set(PL.pitch, PL.yaw, 0, 'YXZ'); }
 setWeapon(0); camera.fov = 74; camera.updateProjectionMatrix();
 
 // ============================================================ camera
@@ -667,12 +702,12 @@ function render(dt) {
   for (const w of car.wheels) { const drop = w.grounded ? (P.restLen + CAR.r - w.comp) - CAR.r : P.restLen; w.vis.steer.position.set(w.hp.x, w.hp.y - drop, w.hp.z); w.vis.steer.rotation.y = w.steer; w.vis.spin.rotation.x += w.w * dt; }
   if (car.steerWheel) car.steerWheel.rotation.y = -(car.steerA || 0) * 6; for (const t of car.taillights) t.material.emissive.setHex(car.brake > .1 || car.hb ? 0xff2a1a : 0x3a0000);
   { const f = PL.mode === 'foot' ? plPos() : V3(tr.x, tr.y, tr.z); sun.position.set(f.x + 80, f.y + 120, f.z + 40); sun.target.position.copy(f); }
-  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); npcUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); renderer.render(scene, camera);
+  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); renderer.render(scene, camera);
 }
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
