@@ -1334,7 +1334,8 @@ const CITS = [];
       g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); });
     const rest = Math.atan2(sh(1)[1] - hL.y, Math.abs(hL.x - sh(1)[0]));
     CITS.push({ geos, mats: ms.map(m => new THREE.MeshStandardMaterial({ map: m.material.map, roughness: .9, metalness: 0 })), J, armDown: Math.max(0, 1.52 - rest) }); } }
-function makeCitizen(k) { const C = CITS[k ?? (Math.random() * CITS.length | 0)], model = new THREE.Group(), bones = C.J.map(j => { const b = new THREE.Bone(); b.name = j[0]; return b; });
+const GANGK = 9; // Marco's model: worn by the gang and nobody else
+function makeCitizen(k) { if (k == null) { k = Math.random() * (CITS.length - 1) | 0; if (k >= GANGK) k++; } const C = CITS[k], model = new THREE.Group(), bones = C.J.map(j => { const b = new THREE.Bone(); b.name = j[0]; return b; });
   C.J.forEach((j, i) => { const par = j[1], pp = par < 0 ? [0, 0, 0] : C.J[par][2]; bones[i].position.set(j[2][0] - pp[0], j[2][1] - pp[1], j[2][2] - pp[2]); if (par < 0) model.add(bones[i]); else bones[par].add(bones[i]); });
   model.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); C.geos.forEach((g, i) => { const m = new THREE.SkinnedMesh(g, C.mats[i]); m.bind(skel, new THREE.Matrix4()); model.add(m); }); model.userData = { armDown: C.armDown, skel }; return model; }
 // ---- people
@@ -1944,8 +1945,12 @@ function cutPose(a, P = {}) { // out: 1 leaves that arm straight out (the T-pose
   rotC(B.arR, 1, 0, 0, P.aR || 0, q); rotC(B.arL, 1, 0, 0, P.aL || 0, q); rotC(B.elR, 1, 0, 0, P.eR || 0, q); rotC(B.elL, 1, 0, 0, P.eL || 0, q);
   rotC(B.thR, 1, 0, 0, P.tR || 0, q); rotC(B.thL, 1, 0, 0, P.tL || 0, q); rotC(B.knR, 1, 0, 0, P.kR || 0, q); rotC(B.knL, 1, 0, 0, P.kL || 0, q);
   rotC(B.sp, 1, 0, 0, P.sp || 0, q); rotC(B.hd, 1, 0, 0, P.hd || 0, q); rotC(B.hd, 0, 1, 0, P.hy || 0, q); }
+function mkCrown(bone) { if (!bone) return; const gold = new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: .9, roughness: .3, envMap: ENVMAP, emissive: 0x4a3500 }), g = new THREE.Group(), band = new THREE.Mesh(new THREE.CylinderGeometry(.1, .094, .055, 16, 1, true), gold); band.material.side = THREE.DoubleSide; g.add(band);
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(.026, .075, 4), gold); sp.position.set(Math.cos(a) * .097, .06, Math.sin(a) * .097); g.add(sp); const jw = new THREE.Mesh(new THREE.SphereGeometry(.013, 6, 5), new THREE.MeshBasicMaterial({ color: k % 2 ? 0xd0283a : 0x3a7be0 })); jw.position.set(Math.cos(a + .52) * .099, 0, Math.sin(a + .52) * .099); g.add(jw); }
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.position.set(0, CROWN.y, CROWN.z); g.rotation.x = CROWN.rx; bone.add(g); return g; }
+const CROWN = { y: .165, z: .012, rx: -.1 };
 function cutBuild() { if (CUT.ready) return; CUT.ready = true; const A = CUT.A;
-  A.boss = cutActor(CUT.cast[0]); A.marco = cutActor(CUT.cast[1]);
+  A.boss = cutActor(CUT.cast[0]); A.marco = cutActor(CUT.cast[1]); mkCrown(A.marco.B.hd);
   A.car = tcarMeshes(6, 0x5b2a86, false); A.car.rotation.order = 'YXZ'; scene.add(A.car); A.car.visible = false; { const ST = seatOf({ ...BODY0, ...CARVAR[6] }); A.seat = ST; A.car.add(A.marco.g); A.marco.g.scale.setScalar(.92); A.marco.g.position.set(.38, ST.y - .07 - .81, ST.z - .04); A.marco.g.visible = true; }
   A.box = new THREE.Mesh(new THREE.BoxGeometry(.46, .34, .36), new THREE.MeshStandardMaterial({ color: 0xa9825a, roughness: 1 })); A.box.castShadow = true; scene.add(A.box); A.box.visible = false;
   A.cone = new THREE.Mesh(new THREE.ConeGeometry(.2, .62, 10), new THREE.MeshStandardMaterial({ color: 0xe8641c, roughness: .8 })); A.cone.castShadow = true; scene.add(A.cone); A.cone.visible = false;
@@ -2218,10 +2223,10 @@ function hqBuild() { if (HQ.built) return; HQ.built = true; world.updateSceneQue
   sign('CB', 0, .05, 1.2, 5.2, 3.2, Math.PI, null, '#c9a6ff', '"Arial Black", Impact, sans-serif', true);
   for (const [x, z, ry, v, col] of [[5.6, -3.2, Math.PI - .35, 6, purple], [-5.9, -2.4, .4, 1, 0x1c1d22], [7.4, 3.6, 2.2, 8, 0x4a2a6a]]) { const p = HQ.w(x, 0, z); HQ.cars = HQ.cars || []; HQ.cars.push(makeTCar(p.x, p.z, HQ.yaw + ry, 'parked', { variant: v, color: col })); }
   HQ.members = [
-    { id: 'marco', name: 'Marco', k: 9, p: [4.2, -1.2], ry: -1.9, lines: ['Welcome home, boss. Don\'t touch the couch. It\'s structural.', 'I got here before you. I always get here before you.', 'Jobs are coming. Keep your phone on.'] },
-    { id: 'tiny', name: 'Tiny', k: 10, sc: 1.13, p: [HX - .5, HZ - 4.0], ry: 0, lines: ['I lift the bench. Not the weights. The bench.', 'You the new boss? You look like a dentist.', 'Marco says you robbed a till. Respect.'] },
-    { id: 'dot', name: 'Dot', k: 4, p: [HX + 1.7, HZ - 1.5], ry: .6, lines: ['I do the books. The book is one page. It says "couch".', 'Marco takes 50%. The gang takes 50%. I have notes on this.', 'If you find a calculator, bring it back here.'] },
-    { id: 'wheels', name: 'Wheels', k: 2, p: [HX - 1.3, HZ + .5], ry: 1.6, lines: ['They call me Wheels. I walked here.', 'I\'m watching the fire. Somebody has to.', 'One day I\'m gonna drive the getaway. One day.'] } ];
+    { id: 'marco', name: 'Marco', k: GANGK, crown: true, p: [4.2, -1.2], ry: -1.9, lines: ['Welcome home, boss. Don\'t touch the couch. It\'s structural.', 'I got here before you. I always get here before you.', 'Jobs are coming. Keep your phone on.', 'The crown? So you can tell which one is me.'] },
+    { id: 'tiny', name: 'Tiny', k: GANGK, sc: 1.13, p: [HX - .5, HZ - 4.0], ry: 0, lines: ['I lift the bench. Not the weights. The bench.', 'You the new boss? You look like a dentist.', 'Marco says you robbed a till. Respect.', 'We all look like Marco. It\'s a gang thing. He has the crown.'] },
+    { id: 'dot', name: 'Dot', k: GANGK, sc: .93, p: [HX + 1.7, HZ - 1.5], ry: .6, lines: ['I do the books. The book is one page. It says "couch".', 'Marco takes 50%. The gang takes 50%. I have notes on this.', 'If you find a calculator, bring it back here.'] },
+    { id: 'wheels', name: 'Wheels', k: GANGK, p: [HX - 1.3, HZ + .5], ry: 1.6, lines: ['They call me Wheels. I walked here.', 'I\'m watching the fire. Somebody has to.', 'One day I\'m gonna drive the getaway. One day.'] } ];
   for (const m of HQ.members) { const p = HQ.w(m.p[0], 0, m.p[1]); m.x = p.x; m.z = p.z; m.yaw = HQ.yaw + m.ry; m.n = 0; }
 }
 function hqUnlock(announce) { if (HQ.on) return; HQ.on = true; hqBuild(); for (const c of GANGCON) if (!CONTACTS.includes(c)) CONTACTS.push(c); if (announce) { phoneLater(5, 'marco', 'HQ is the cul-de-sac off the south side. Purple blip. Come by. Bring nothing, you have nothing.'); phoneLater(9, 'dot', 'Marco gave me your number. I am Dot. I do the books. Welcome to The Court Boys.'); } try { localStorage.setItem('lb_hq', '1'); } catch (e) { } }
@@ -2231,7 +2236,7 @@ function hqUse() { const m = hqNear(); if (!m) return false; HQ.say = '<span sty
 function hqUpdate(dt) { if (!HQ.on) return; const hp = herePos(), dist = Math.hypot(hp.x - HQ.x, hp.z - HQ.z);
   if (HQ.sayT > 0) { HQ.sayT -= dt; if (HQ.sayT <= 0) HQ.el.style.display = 'none'; }
   for (const m of HQ.members) { if (m.shut > 0) m.shut -= dt;
-    if (dist < 150 && !m.npc && !(m.shut > 0)) { const n = spawnNPC(m.x, m.z, null, m.k); n.gang = m; n.idleT = 1e9; n.yaw = m.yaw + TUNE.face; if (m.sc) n.model.scale.setScalar(m.sc); m.npc = n; }
+    if (dist < 150 && !m.npc && !(m.shut > 0)) { const n = spawnNPC(m.x, m.z, null, m.k); n.gang = m; n.idleT = 1e9; n.yaw = m.yaw + TUNE.face; if (m.sc) n.model.scale.setScalar(m.sc); if (m.crown) mkCrown(n.B.hd); m.npc = n; }
     else if (m.npc && (m.npc.gone || m.npc.dead)) { m.npc = null; m.shut = 90; }
     else if (dist > 320 && m.npc) { removeNPC(m.npc); m.npc = null; } }
   if (dist < 60) { const t = performance.now() / 1000; HQ.flames.forEach((f, i) => { f.scale.set(1 + Math.sin(t * 13 + i * 2) * .12, 1 + Math.sin(t * 9 + i) * .22, 1 + Math.cos(t * 11 + i) * .12); }); }
