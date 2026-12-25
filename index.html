@@ -233,7 +233,14 @@ function shell(F, cx, cz, W, D, H, col, doors, floorCol = 0xc9c5ba, t = WT) { //
   F.box(cx, Math.min(H, 3.2) - .06, cz, W - 2 * t, .1, D - 2 * t, 0xefeadf);
 }
 const GOODS = [0xc0392b, 0xe67e22, 0xf1c40f, 0x27ae60, 0x2980b9, 0x8e44ad, 0xecf0f1, 0xd35400];
-function shelfRow(F, x, z, len, alongZ, cols = GOODS) { const sx = alongZ ? .5 : len, sz = alongZ ? len : .5; F.box(x, .8, z, sx, 1.6, sz, 0x7d838a, true); for (let k = 0; k < 3; k++) F.box(x, .45 + k * .5, z, sx + (alongZ ? .06 : -.1), .3, sz + (alongZ ? -.1 : .06), pick(cols)); }
+const ITEMDEF = { can: { h: .12, sp: .22, m: .4 }, bottle: { h: .3, sp: .26, m: .9 }, box: { h: .28, sp: .3, m: .5 }, jug: { h: .26, sp: .3, m: 2 }, gadget: { h: .2, sp: .5, m: 2.5 }, flat: { h: .08, sp: .42, m: .6 } }, ITEMSPAWN = [], SHELF_Y = [.2, .75, 1.3];
+function stock(F, kind, lx, y, lz, col, ry = 0) { const p = F.w(lx, y + ITEMDEF[kind].h / 2 + .003, lz); ITEMSPAWN.push([kind, p.x, p.y, p.z, F.yaw + ry, col]); }
+function shelfRow(F, x, z, len, alongZ, kind = 'mix', sides = [1, -1]) { // real shelving: a spine, three boards and end caps, stocked with loose items
+  F.box(x, .85, z, alongZ ? .06 : len, 1.7, alongZ ? len : .06, 0x7d838a, true); for (const y of SHELF_Y) F.box(x, y, z, alongZ ? .98 : len, .04, alongZ ? len : .98, 0xd8dbe0, true);
+  for (const e of [-1, 1]) F.box(x + (alongZ ? 0 : e * len / 2), .85, z + (alongZ ? e * len / 2 : 0), alongZ ? .98 : .05, 1.7, alongZ ? .05 : .98, 0x7d838a, true);
+  for (const sd of sides) for (const y of SHELF_Y) { let t, col, run = 0; for (let a = -len / 2 + .3; a <= len / 2 - .3;) { if (run-- <= 0) { t = kind === 'mix' ? pick(['can', 'can', 'box', 'bottle', 'jug']) : kind; col = kind === 'bottle' ? pick([0x2e6b3a, 0x8a5a1c, 0x5a2a12, 0xc9a23a, 0xdfe9ef]) : kind === 'gadget' ? pick([0x2b2b2e, 0x8a8f96, 0xc9a23a, 0x7a2e2a, 0x3a5a6a]) : pick(GOODS); run = 3 + Math.floor(rnd() * 5); if (rnd() < .25) { a += .5; continue; } }
+      stock(F, t, x + (alongZ ? sd * .27 : a), y + .02, z + (alongZ ? a : sd * .27), col, alongZ ? Math.PI / 2 : 0); a += ITEMDEF[t].sp; } }
+}
 function counter(F, x, z, w, d, col = 0x7a5a3c) { F.box(x, .5, z, w, 1.0, d, col, true); F.box(x, 1.03, z, w + .1, .06, d + .1, 0xd8d4c8); F.box(x + w * .3, 1.2, z, .4, .3, .35, 0x2b2b2e); }
 function tableSet(F, x, z) { F.box(x, .72, z, 1.0, .06, .7, 0xd8d4c8); F.box(x, .36, z, .12, .7, .12, 0x55585c, true); for (const k of [-1, 1]) { F.box(x + k * .85, .25, z, .45, .5, .7, 0xb3261e, true); F.box(x + k * 1.05, .6, z, .08, .7, .7, 0xb3261e); } }
 function house(F, o) { // a stucco bungalow (or a two-storey on the hill): living block, garage on one side, roof, door, windows, yard
@@ -277,10 +284,10 @@ const A = RD.A, SPAWN = { x: 0, y: 1, z: 0, yaw: 0, px: 0, pz: 0 };
   for (let k = 1; k < 5; k++) F.box(-W / 2 + k * U, H / 2, 0, .2, H, D - .5, wall, true);
   ['LIQUOR', 'DONUT HOLE', 'LAUNDROMAT', 'PAWN & LOAN', 'TACO BARN'].forEach((t, k) => { const ux = -W / 2 + (k + .5) * U; signAt(F, t, ux, 3.75, fz + 1.12, 7.6, 1.0, ['#b3261e', '#f2b632', '#2a5fa8', '#1d1d1f', '#e06a1b'][k], k === 1 ? '#5a2a12' : '#ffffff');
     for (const s of [-1, 1]) F.box(ux + s * 2.75, 1.7, fz + .04, 3.0, 2.4, .1, GLASS);
-    if (k === 0) { for (const s of [-1, 1]) shelfRow(F, ux + s * 3.9, -.5, 7, true, [0x2e6b3a, 0x8a5a1c, 0x5a2a12, 0xc9a23a]); counter(F, ux, -4.4, 4, .8); }
-    if (k === 1) { counter(F, ux, -3, 6, .9, 0xe9c9a4); F.box(ux - 1, 1.3, -3, 3, .5, .8, 0xdff0f5); for (const s of [-1, 1]) tableSet(F, ux + s * 2.2, 2.5); }
-    if (k === 2) { for (let j = 0; j < 6; j++) { F.box(ux - 4.0, .5, -4 + j * 1.25, .8, 1.0, .9, 0xeef0f2, true); F.box(ux - 3.58, .55, -4 + j * 1.25, .04, .5, .5, 0x26343f); F.box(ux + 4.0, .9, -4 + j * 1.25, .8, 1.8, .9, 0xd8dde2, true); F.box(ux + 3.58, 1.1, -4 + j * 1.25, .04, .5, .5, 0x26343f); } F.box(ux, .25, 0, .6, .5, 3, 0x8a6a48, true); }
-    if (k === 3) { counter(F, ux, -2.5, 7, .8, 0x2b2b2e); F.box(ux, 1.25, -2.5, 6.6, .4, .7, 0xdff0f5); shelfRow(F, ux, -5.2, 7.5, false, [0x8a8f96, 0xc9a23a, 0x2b2b2e, 0x7a2e2a]); }
+    if (k === 0) { for (const s of [-1, 1]) shelfRow(F, ux + s * 3.9, -.5, 7, true, 'bottle', [-s]); counter(F, ux, -4.4, 4, .8); }
+    if (k === 1) { counter(F, ux, -3, 6, .9, 0xe9c9a4); F.box(ux + 1.4, 1.3, -3, 2, .5, .8, 0xdff0f5); for (let j = 0; j < 5; j++) stock(F, 'flat', ux - 2.5 + j * .5, 1.07, -3, pick([0xf2a7c0, 0xf7d9e3, 0xf2b632])); for (const s of [-1, 1]) tableSet(F, ux + s * 2.2, 2.5); }
+    if (k === 2) { for (let j = 0; j < 6; j++) { F.box(ux - 4.0, .5, -4 + j * 1.25, .8, 1.0, .9, 0xeef0f2, true); F.box(ux - 3.58, .55, -4 + j * 1.25, .04, .5, .5, 0x26343f); F.box(ux + 4.0, .9, -4 + j * 1.25, .8, 1.8, .9, 0xd8dde2, true); F.box(ux + 3.58, 1.1, -4 + j * 1.25, .04, .5, .5, 0x26343f); } F.box(ux, .25, 0, .6, .5, 3, 0x8a6a48, true); for (let j = 0; j < 6; j++) if (j % 2 === 0) stock(F, 'jug', ux - 4.0, 1.0, -4 + j * 1.25, pick([0xe67e22, 0x2980b9, 0xecf0f1])); }
+    if (k === 3) { counter(F, ux, -2.5, 7, .8, 0x2b2b2e); F.box(ux, 1.25, -2.5, 6.6, .4, .7, 0xdff0f5); shelfRow(F, ux, -5.2, 7.5, false, 'gadget', [1]); for (let j = 0; j < 5; j++) stock(F, 'gadget', ux - 2.4 + j * 1.2, 1.46, -2.5, pick([0xc9a23a, 0x8a8f96, 0x2b2b2e])); }
     if (k === 4) { counter(F, ux, -3.6, 6.5, .9, 0xe06a1b); for (const [x, z] of [[-2.4, 0], [2.4, 0], [-2.4, 3], [2.4, 3]]) tableSet(F, ux + x, z); } });
   for (const k of [-1, 1]) tree(F.w(k * (W / 2 + 4), 0, fz + 10).x, F.w(k * (W / 2 + 4), 0, fz + 10).z, true);
   for (const k of [1, 4, 6, 11, 13]) { const p = F.w(-W / 2 + 1 + 2.75 * (k + .5), 0, fz + 3.9); PARKED.push([p.x, p.z, F.yaw + Math.PI]); }
@@ -300,7 +307,7 @@ const A = RD.A, SPAWN = { x: 0, y: 1, z: 0, yaw: 0, px: 0, pz: 0 };
   F.box(0, 5.0, 3, 16, .6, 10, TRIM); F.box(0, 5.0, 8.02, 16.1, .62, .06, 0xc0392b); F.box(0, 5.0, -2.02, 16.1, .62, .06, 0xc0392b);
   for (const [x, z] of [[-6.5, -.5], [6.5, -.5], [-6.5, 6.5], [6.5, 6.5]]) F.box(x, 2.35, z, .4, 4.7, .4, 0xd8d4c8, true);
   for (const x of [-3.2, 3.2]) { F.box(x, .1, 3, 1.2, .2, 5, 0xb9b5aa, true); for (const z of [1.6, 4.4]) { F.box(x, .95, z, .7, 1.5, .5, 0xc0392b, true); F.box(x, 1.25, z, .72, .4, .52, 0xf1ede2); } }
-  shell(F, 0, -9, 14, 6, 3.6, 0xe9e2cf, [[0, 1.7]], 0xd9d6cc); for (const s of [-1, 1]) F.box(s * 3.6, 1.6, -5.96, 5, 2.2, .1, GLASS); counter(F, 4, -9.5, 4, .8); shelfRow(F, -4, -9.3, 3.6, true); shelfRow(F, 0, -11.4, 5, false); F.box(0, 3.7, -9, 14.4, .25, 6.4, 0xc0392b); signAt(F, 'GASOLINO', 0, 3.1, -5.9, 7, .8, '#c0392b', '#ffffff');
+  shell(F, 0, -9, 14, 6, 3.6, 0xe9e2cf, [[0, 1.7]], 0xd9d6cc); for (const s of [-1, 1]) F.box(s * 3.6, 1.6, -5.96, 5, 2.2, .1, GLASS); counter(F, 4, -9.5, 4, .8); shelfRow(F, -4, -9.3, 3.6, true); shelfRow(F, 0, -11.3, 5, false, 'mix', [1]); F.box(0, 3.7, -9, 14.4, .25, 6.4, 0xc0392b); signAt(F, 'GASOLINO', 0, 3.1, -5.9, 7, .8, '#c0392b', '#ffffff');
   F.box(-13, 3.2, 10.5, .35, 6.4, .35, 0xd8d4c8, true); F.box(-13, 6.2, 10.5, 3.4, 1.6, .4, 0xc0392b); signAt(F, 'GASOLINO', -13, 6.2, 10.72, 3.2, 1.3, '#c0392b', '#ffffff');
   const c = F.w(-12, 1, 5.5), p = F.w(-12, 1.1, 1.5); Object.assign(SPAWN, { x: c.x, y: terrainH(c.x, c.z) + 1, z: c.z, yaw: F.yaw + Math.PI / 2, px: p.x, pz: p.z });
 }
@@ -713,7 +720,7 @@ function audioUpdate(dt) { if (!AC.ctx) return; if (AC.engine) { AC.engine.s.pla
 // ============================================================ input
 const keys = {}; let camMode = 0, orbit = { yaw: 0, pitch: .18, drag: false, user: 0 }, mouse = { x: 0, y: 0 };
 addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; initAudio();
-  if (e.code === 'KeyE') toggleCar(); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1);
+  if (e.code === 'KeyE') useKey(); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1);
   if (PL.mode === 'foot') { if (e.code === 'KeyV') SCI.tp = !SCI.tp; if (e.code === 'KeyR') reload(); if (e.code === 'KeyQ') throwCrate(); if (e.code === 'KeyP') spawnProps(); return; }
   if (e.code === 'KeyR') { resetCar(); note('RESET'); } if (e.code === 'KeyF') flipCar(); if (e.code === 'KeyC') { camMode = (camMode + 1) % 3; note(['CHASE CAM', 'BONNET CAM', 'ORBIT CAM'][camMode]); }
   if (e.code === 'KeyQ') throwCrate(); if (e.code === 'KeyP') { spawnProps(); note('PROPS RESET'); }
@@ -739,7 +746,7 @@ function readInput(dt) {
 // ============================================================ on foot: first person, crowbar, magnum, people, blood
 const PL = { mode: 'foot', yaw: SPAWN.yaw + Math.PI / 2, pitch: 0, vy: 0, grounded: false, weapon: 0, ammo: 6, reloadT: 0, swingT: 9, fireT: 9, hitDue: -1, bob: 0, kick: 0 };
 PL.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN.px, terrainH(SPAWN.px, SPAWN.pz) + 1.1, SPAWN.pz));
-PL.col = world.createCollider(RAPIER.ColliderDesc.capsule(.55, .35).setFriction(0), PL.body);
+PL.col = world.createCollider(RAPIER.ColliderDesc.capsule(.55, .35).setFriction(0), PL.body); PL.held = null;
 PL.ctrl = world.createCharacterController(.02); PL.ctrl.enableAutostep(.7, .2, true); PL.ctrl.enableSnapToGround(.3); PL.ctrl.setApplyImpulsesToDynamicBodies(true); PL.ctrl.setMaxSlopeClimbAngle(.9);
 const plPos = () => { const t = PL.body.translation(); return V3(t.x, t.y, t.z); };
 function footStep(dt) {
@@ -747,7 +754,7 @@ function footStep(dt) {
   let dx = -sy * f + cy * r, dz = -cy * f - sy * r; const l = Math.hypot(dx, dz) || 1, sp = (f || r) ? (keys.ShiftLeft || keys.ShiftRight ? 7.5 : 4.3) : 0; dx *= sp / l; dz *= sp / l;
   PL.vx = lerp(PL.vx || 0, dx, 1 - Math.exp(-dt * (PL.grounded ? 14 : 3))); PL.vz = lerp(PL.vz || 0, dz, 1 - Math.exp(-dt * (PL.grounded ? 14 : 3)));
   PL.vy -= 24 * dt; if (PL.grounded && keys.Space) { PL.vy = 7.6; PL.grounded = false; }
-  PL.ctrl.computeColliderMovement(PL.col, { x: PL.vx * dt, y: PL.vy * dt, z: PL.vz * dt }); const m = PL.ctrl.computedMovement(); PL.grounded = PL.ctrl.computedGrounded(); if (PL.grounded && PL.vy < 0) PL.vy = -1;
+  PL.ctrl.computeColliderMovement(PL.col, { x: PL.vx * dt, y: PL.vy * dt, z: PL.vz * dt }, undefined, undefined, PL.held ? c => { const b = c.parent(); return !b || b.handle !== PL.held.handle; } : undefined); const m = PL.ctrl.computedMovement(); PL.grounded = PL.ctrl.computedGrounded(); if (PL.grounded && PL.vy < 0) PL.vy = -1;
   const t = PL.body.translation(); PL.body.setNextKinematicTranslation({ x: t.x + m.x, y: t.y + m.y, z: t.z + m.z }); PL.bob += Math.hypot(m.x, m.z) * 2.2;
 }
 function toggleCar() {
@@ -790,7 +797,16 @@ function vmUpdate(dt) {
   PL.flash.material.opacity = PL.fireT < .06 ? 1 : 0; PL.flash.material.rotation = PL.fireT * 40; PL.flashL.intensity = PL.fireT < .06 ? 40 : 0;
   if (PL.hitDue > 0 && PL.swingT >= PL.hitDue) { PL.hitDue = -1; hitScan(2.5, 50, 260, true); }
 }
-function attack() {
+// ---- grabbing: E picks up what you look at (shop items, crates, bins, loose car parts, dead bodies), E drops, click throws
+function useKey() { if (PL.mode !== 'foot') return toggleCar(); if (PL.held) return dropHeld(0);
+  const o = camera.getWorldPosition(V3()), d = camera.getWorldDirection(V3()), hit = world.castRay(new RAPIER.Ray(o, d), 3.2, true, undefined, undefined, PL.col);
+  if (hit) { const b = hit.collider.parent(), u = b && b.userData || {}; if (b && b.isDynamic() && !u.car && !u.tcar && !(u.npc && !u.npc.dead) && b.mass() < 60) { PL.held = b; PL.holdD = clamp(hit.timeOfImpact + .25, 1.0, 1.7); b.wakeUp(); return; } }
+  toggleCar(); }
+function dropHeld(speed) { const b = PL.held; PL.held = null; if (!b || !world.getRigidBody(b.handle)) return; if (speed) { const d = camera.getWorldDirection(V3()), k = speed * clamp(1.4 - b.mass() / 40, .5, 1.3); b.setLinvel({ x: d.x * k + (PL.vx || 0), y: d.y * k + 1.5, z: d.z * k + (PL.vz || 0) }, true); } }
+function holdStep() { const b = PL.held; if (!b) return; if (PL.mode !== 'foot' || !world.getRigidBody(b.handle)) { PL.held = null; return; }
+  const d = camera.getWorldDirection(_v), o = camera.position, t = b.translation(), dx = o.x + d.x * PL.holdD - t.x, dy = o.y + d.y * PL.holdD - .1 - t.y, dz = o.z + d.z * PL.holdD - t.z, l = Math.hypot(dx, dy, dz); if (l > 3) return dropHeld(0);
+  const k = Math.min(18, 13 / Math.max(l, .001)); b.setLinvel({ x: dx * k + (PL.vx || 0), y: dy * k, z: dz * k + (PL.vz || 0) }, true); const a = b.angvel(); b.setAngvel({ x: a.x * .8, y: a.y * .8, z: a.z * .8 }, true); }
+function attack() { if (PL.held) return dropHeld(15);
   if (PL.mode !== 'foot') return;
   if (PL.weapon === 0) { if (PL.swingT < .42) return; PL.swingT = 0; PL.hitDue = .09; playOnce('swing', .5); }
   else { if (PL.reloadT > 0 || PL.fireT < .38) return; if (PL.ammo <= 0) return reload(); PL.ammo--; PL.fireT = 0; PL.kick = 1; PL.pitch = Math.min(1.5, PL.pitch + .035); playOnce('pistol', .8); hitScan(300, 80, 520, false); alarm(plPos(), 45); }
@@ -800,7 +816,7 @@ function hitScan(len, dmg, force, melee) {
   const o = camera.getWorldPosition(V3()), d = camera.getWorldDirection(V3());
   let hit = world.castRayAndGetNormal(new RAPIER.Ray(o, d), len, true, undefined, undefined, PL.col), npc = null, point = null;
   if (hit) { point = o.clone().addScaledVector(d, hit.timeOfImpact); const b = hit.collider.parent(); npc = b && b.userData && b.userData.npc;
-    if (!npc && b && b.isDynamic()) { b.applyImpulseAtPoint({ x: d.x * force, y: d.y * force + force * .15, z: d.z * force }, point, true); }
+    if (!npc && b && b.isDynamic()) { const f = Math.min(force, b.mass() * 22); b.applyImpulseAtPoint({ x: d.x * f, y: d.y * f + f * .15, z: d.z * f }, point, true); if (PL.held === b) PL.held = null; }
     if (!npc) { puff(point, V3(hit.normal.x, hit.normal.y, hit.normal.z).multiplyScalar(3)); if (melee) playOnce('punch', .35); } }
   if (!npc && melee) { let best = .8; for (const n of NPCS) { if (n.gone) continue; const p = n.pos(), to = p.clone().add(V3(0, .3, 0)).sub(o), dist = to.length(); if (dist > 2.6) continue; const c = to.normalize().dot(d); if (c > best) { best = c; npc = n; point = p.clone().add(V3(0, .4, 0)); } } }
   if (npc) { const t = npc.rb.translation(), head = !npc.dead && point.y - t.y > .58; hurtNPC(npc, head && !melee ? 200 : dmg, point, d, force, melee, hit && npc.dead && hit.collider.parent().userData.npc === npc ? hit.collider.parent() : null); }
@@ -941,7 +957,7 @@ const HP = { cr: [0, -.2, 0, .3, .2, -1.25], gr: [.03, -.04, .03, .5, -.1, -1.57
 function placeHands() { for (const k of ['gr', 'gl']) { const [x, y, z, rx, ry, rz] = HP[k]; HANDS[k].position.set(x, y, z); HANDS[k].rotation.set(rx, ry, rz, 'YXZ'); } }
 placeHands();
 function sciUpdate(dt) {
-  vm.visible = !SCI.tp && PL.mode === 'foot';
+  vm.visible = !SCI.tp && PL.mode === 'foot' && !PL.held;
   if (PL.mode === 'car') { if (SCI.g.parent !== carGroup || !SCI.sat) { carGroup.add(SCI.g); SCI.g.position.set(.38, -1.0, -.12); SCI.g.rotation.set(0, 0, 0); sciPose(0, 1); SCI.sat = true; } SCI.g.visible = camMode !== 1; return; }
   if (SCI.sat) { SCI.sat = false; scene.add(SCI.g); sciPose(0); }
   SCI.g.visible = SCI.tp; if (!SCI.g.visible) return;
@@ -1010,6 +1026,16 @@ function trafficUpdate(dt) { // slow housekeeping, once a frame: clear old wreck
 }
 for (const [x, z, yaw] of PARKED) makeTCar(x, z, yaw, 'parked');
 for (let i = 0; i < TRAF_N; i++) spawnTraffic();
+// ============================================================ shop stock: loose items drawn as a few instanced meshes
+const ITEMS = [], ITEMMESH = {}, _im = new THREE.Matrix4(), _is = V3(1, 1, 1), _ip2 = V3(), _iq = new THREE.Quaternion();
+{ const geos = { can: new THREE.CylinderGeometry(.04, .04, .12, 10), bottle: new THREE.CylinderGeometry(.028, .045, .3, 8), box: new THREE.BoxGeometry(.2, .28, .08), jug: new THREE.BoxGeometry(.16, .26, .12), gadget: new THREE.BoxGeometry(.32, .2, .24), flat: new THREE.BoxGeometry(.3, .08, .3) };
+  const shape = { can: () => RAPIER.ColliderDesc.cylinder(.06, .04), bottle: () => RAPIER.ColliderDesc.cylinder(.15, .042), box: () => RAPIER.ColliderDesc.cuboid(.1, .14, .04), jug: () => RAPIER.ColliderDesc.cuboid(.08, .13, .06), gadget: () => RAPIER.ColliderDesc.cuboid(.16, .1, .12), flat: () => RAPIER.ColliderDesc.cuboid(.15, .04, .15) };
+  const n = {}; for (const it of ITEMSPAWN) n[it[0]] = (n[it[0]] || 0) + 1; const mat = new THREE.MeshStandardMaterial({ roughness: .55, metalness: .1 }), c = new THREE.Color();
+  for (const k in n) { const m = new THREE.InstancedMesh(geos[k], mat, n[k]); m.frustumCulled = false; m.count = 0; scene.add(m); ITEMMESH[k] = m; }
+  for (const [k, x, y, z, yaw, col] of ITEMSPAWN) { const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw), rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setLinearDamping(.1).setAngularDamping(.4));
+    world.createCollider(shape[k]().setMass(ITEMDEF[k].m).setFriction(.7).setRestitution(.15), rb); rb.sleep(); const m = ITEMMESH[k], it = { rb, m, i: m.count++ }; rb.userData = { item: it }; m.setColorAt(it.i, c.set(col)); m.setMatrixAt(it.i, _im.compose(V3(x, y, z), q, _is)); ITEMS.push(it); }
+  for (const k in ITEMMESH) { ITEMMESH[k].instanceMatrix.needsUpdate = true; if (ITEMMESH[k].instanceColor) ITEMMESH[k].instanceColor.needsUpdate = true; } }
+function itemsUpdate() { for (const it of ITEMS) { if (it.rb.isSleeping()) continue; const t = it.rb.translation(), r = it.rb.rotation(); _ip2.set(t.x, t.y, t.z); _iq.set(r.x, r.y, r.z, r.w); it.m.setMatrixAt(it.i, _im.compose(_ip2, _iq, _is)); it.m.instanceMatrix.needsUpdate = true; } }
 // ============================================================ camera
 const camPos = V3(0, 4, 12), camLook = V3();
 function cameraUpdate(dt) {
@@ -1030,7 +1056,7 @@ function cameraUpdate(dt) {
 // ============================================================ main loop
 const clock = new THREE.Clock(); let acc = 0; const FIXED = 1 / 120;
 function physicsStep() {
-  if (PL.mode === 'foot') footStep(FIXED); vehicleStep(FIXED); trafficStep(FIXED); world.step(eq); car.body.resetForces(true); car.body.resetTorques(true); eq.drainContactForceEvents(contactDamage); eq.drainCollisionEvents(() => { });
+  if (PL.mode === 'foot') footStep(FIXED); holdStep(); vehicleStep(FIXED); trafficStep(FIXED); world.step(eq); car.body.resetForces(true); car.body.resetTorques(true); eq.drainContactForceEvents(contactDamage); eq.drainCollisionEvents(() => { });
   // wheel visuals, skids and smoke after the step
   for (const w of car.wheels) { if (w.grounded && w.load > 400 && w.slip > 1.02) { skid(w); if (w.slip > 1.3 && Math.random() < .35) puff(w.cp, V3()); } else w.skidLast = null; }
 }
@@ -1045,12 +1071,12 @@ function render(dt) {
   for (const w of car.wheels) { const drop = w.grounded ? (P.restLen + CAR.r - w.comp) - CAR.r : P.restLen; w.vis.steer.position.set(w.hp.x, w.hp.y - drop, w.hp.z); w.vis.steer.rotation.y = w.steer; w.vis.spin.rotation.x += w.w * dt; }
   if (car.steerWheel) car.steerWheel.rotation.y = -(car.steerA || 0) * 6; for (const t of car.taillights) t.material.emissive.setHex(car.brake > .1 || car.hb ? 0xff2a1a : 0x3a0000);
   { const f = PL.mode === 'foot' ? plPos() : V3(tr.x, tr.y, tr.z); sun.position.set(f.x + 80, f.y + 120, f.z + 40); sun.target.position.copy(f); }
-  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); renderer.render(scene, camera);
+  if (PL.mode === 'foot') { footCamera(dt); vmUpdate(dt); } else cameraUpdate(dt); sciUpdate(dt); npcUpdate(dt); trafficUpdate(dt); itemsUpdate(); bloodUpdate(dt); fxUpdate(dt); audioUpdate(dt); damageUpdate(dt); renderer.render(scene, camera);
 }
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
