@@ -30,6 +30,11 @@ import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 await RAPIER.init();
 
 const GLB = {}; { const L = new GLTFLoader(); [GLB.cop, GLB.crowbar, GLB.sci] = await Promise.all([L.loadAsync('models/metrocop.glb'), L.loadAsync('models/crowbar.glb'), L.loadAsync('models/scientist.glb')]); }
+// surface textures: tiled at real-world size and multiplied over the painted / vertex colours
+const TEX = {}, TAVG = {}; { const TL = new THREE.TextureLoader(), ts = await Promise.all([TL.loadAsync('tex/asphalt.jpg'), TL.loadAsync('tex/concrete.jpg'), TL.loadAsync('tex/grass.jpg'), TL.loadAsync('tex/stucco.jpg'), TL.loadAsync('tex/roof.jpg'), TL.loadAsync('tex/wood.jpg')]);
+  const avg = { asphalt: [61, 61, 61], concrete: [139, 139, 141], grass: [95, 118, 56], stucco: [224, 223, 221], roof: [205, 80, 53], wood: [150, 140, 132] };
+  ['asphalt', 'concrete', 'grass', 'stucco', 'roof', 'wood'].forEach((k, i) => { const t = ts[i]; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = k === 'grass' || k === 'roof' ? THREE.RepeatWrapping : THREE.MirroredRepeatWrapping; t.anisotropy = 8; TEX[k] = t; TAVG[k] = new THREE.Vector3(...avg[k].map(v => Math.pow(v / 255, 2.2))); }); }
+const maskU = { value: null };
 // older Sketchfab exports keep their colour texture in a spec-gloss extension that three no longer reads: wire it up by hand
 for (const g of Object.values(GLB)) { const mats = g.parser.json.materials || []; for (let i = 0; i < mats.length; i++) { const ex = mats[i].extensions && mats[i].extensions.KHR_materials_pbrSpecularGlossiness; if (!ex || !ex.diffuseTexture) continue; const tex = await g.parser.getDependency('texture', ex.diffuseTexture.index); tex.colorSpace = THREE.SRGBColorSpace; const name = mats[i].name; g.scene.traverse(o => { if (o.isMesh && o.material && o.material.name === name) { o.material.map = tex; o.material.color.set(0xffffff); o.material.metalness = 0; o.material.roughness = .8; o.material.needsUpdate = true; } }); } }
 // ============================================================ helpers
@@ -125,7 +130,11 @@ const groundTex = new THREE.CanvasTexture(GCV); groundTex.flipY = false; groundT
   const pos = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, terrainH(x, z)); uv.setXY(i, x / TER.size + .5, z / TER.size + .5); }
   geo.computeVertexNormals();
-  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: groundTex, roughness: .95, metalness: 0 })); ground.receiveShadow = true; scene.add(ground);
+  const gmat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: .95, metalness: 0 });
+  gmat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { tMask: maskU, tA: { value: TEX.asphalt }, tC: { value: TEX.concrete }, tG: { value: TEX.grass }, aA: { value: TAVG.asphalt }, aC: { value: TAVG.concrete }, aG: { value: TAVG.grass } });
+    sh.fragmentShader = 'uniform sampler2D tMask, tA, tC, tG; uniform vec3 aA, aC, aG;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    { vec3 mk = texture2D(tMask, vMapUv).rgb; vec2 w = vMapUv * ${TER.size.toFixed(1)}; vec3 dA = 1.0 + (texture2D(tA, w / 1.5).rgb / aA - 1.0) * 0.55, dC = texture2D(tC, w / 4.0).rgb / aC, dG = 1.0 + (texture2D(tG, w / 2.5).rgb / aG - 1.0) * 1.5; float g = clamp(1.0 - mk.r - mk.g - mk.b, 0.0, 1.0); diffuseColor.rgb *= clamp(dA * mk.r + dC * mk.g + dG * g + vec3(mk.b), 0.35, 2.2); }`); };
+  const ground = new THREE.Mesh(geo, gmat); ground.receiveShadow = true; scene.add(ground);
   // rapier heightfield: (n+1)x(n+1) samples, column-major; verified against the mesh by the harness
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const x = -HALF + i * TER.step, z = -HALF + j * TER.step; hf[i * (n + 1) + j] = terrainH(x, z); }
   const gb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -167,19 +176,19 @@ function ramp(x, z, yaw, len, h, w, mat = M.ramp) {
 // ============================================================ the town
 // every building, tree and pole goes into one vertex-coloured mesh; solid parts get a box collider on one fixed body
 const cityRB = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-const CG = { pos: [], col: [] }, _cm = new THREE.Matrix4(), _cc = new THREE.Color(), _cv = V3(), _cs = V3(), _ce = new THREE.Euler(), _cq = new THREE.Quaternion();
+let CYAW = 0; const CG = { pos: [], col: [], mat: [], yaw: [] }, _cm = new THREE.Matrix4(), _cc = new THREE.Color(), _cv = V3(), _cs = V3(), _ce = new THREE.Euler(), _cq = new THREE.Quaternion();
 const arrOf = g => g.toNonIndexed().attributes.position.array;
 const UB = arrOf(new THREE.BoxGeometry(1, 1, 1));
 function roofArr(inset) { const r = .5 - inset, P = [[-.5, 0, .5], [.5, 0, .5], [.5, 0, -.5], [-.5, 0, -.5], [-r, 1, 0], [r, 1, 0]], T = [0, 1, 5, 0, 5, 4, 2, 3, 4, 2, 4, 5, 1, 2, 5, 3, 0, 4], a = []; for (const i of T) a.push(...P[i]); return new Float32Array(a); }
 const HIP = roofArr(.3), GAB = roofArr(.001);
 const TRUNK = arrOf(new THREE.CylinderGeometry(.14, .22, 1, 6)), FROND = arrOf(new THREE.ConeGeometry(.5, 1, 4)), BLOB = arrOf(new THREE.IcosahedronGeometry(1, 0)), CYL = arrOf(new THREE.CylinderGeometry(.5, .5, 1, 8));
-function addGeo(arr, m, color) { _cc.set(color); for (let i = 0; i < arr.length; i += 3) { _cv.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(m); CG.pos.push(_cv.x, _cv.y, _cv.z); CG.col.push(_cc.r, _cc.g, _cc.b); } }
-function put(arr, x, y, z, sx, sy, sz, color, ry = 0, rz = 0) { addGeo(arr, _cm.compose(_cv.set(x, y, z).clone(), _cq.setFromEuler(_ce.set(0, ry, rz, 'YZX')), _cs.set(sx, sy, sz)), color); }
+function addGeo(arr, m, color) { _cc.set(color); const id = MATID.get(color) || 0; for (let i = 0; i < arr.length; i += 3) { _cv.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(m); CG.pos.push(_cv.x, _cv.y, _cv.z); CG.col.push(_cc.r, _cc.g, _cc.b); CG.mat.push(id); CG.yaw.push(CYAW); } }
+function put(arr, x, y, z, sx, sy, sz, color, ry = 0, rz = 0) { CYAW = 0; addGeo(arr, _cm.compose(_cv.set(x, y, z).clone(), _cq.setFromEuler(_ce.set(0, ry, rz, 'YZX')), _cs.set(sx, sy, sz)), color); }
 function lotFrame(cx, cy, cz, yaw) { // a local frame for one plot: +z is the front, facing the street
   const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw), o = V3(cx, cy, cz), rq = { x: q.x, y: q.y, z: q.z, w: q.w };
   const F = { cx, cy, cz, yaw, w: (lx, ly, lz) => V3(lx, ly, lz).applyQuaternion(q).add(o),
-    box(lx, ly, lz, sx, sy, sz, color, solid) { const p = F.w(lx, ly, lz); addGeo(UB, _cm.compose(p, q, _cs.set(sx, sy, sz)), color); if (solid) world.createCollider(RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(p.x, p.y, p.z).setRotation(rq).setFriction(.7), cityRB); },
-    geo(arr, lx, ly, lz, sx, sy, sz, color) { addGeo(arr, _cm.compose(F.w(lx, ly, lz), q, _cs.set(sx, sy, sz)), color); },
+    box(lx, ly, lz, sx, sy, sz, color, solid) { const p = F.w(lx, ly, lz); CYAW = yaw; addGeo(UB, _cm.compose(p, q, _cs.set(sx, sy, sz)), color); if (solid) world.createCollider(RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(p.x, p.y, p.z).setRotation(rq).setFriction(.7), cityRB); },
+    geo(arr, lx, ly, lz, sx, sy, sz, color) { CYAW = yaw; addGeo(arr, _cm.compose(F.w(lx, ly, lz), q, _cs.set(sx, sy, sz)), color); },
     paint(fn) { G2.save(); G2.translate(gpx(cx), gpx(cz)); G2.rotate(-yaw); G2.scale(GK, GK); fn(G2); G2.restore(); } };
   return F;
 }
@@ -199,6 +208,7 @@ function site(r, i, side, setback, W, D, force) { // a plot beside road sample i
 const nearestI = (r, x, z) => { let b = 0, bd = 1e9; r.S.forEach((s, i) => { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = i; } }); return b; };
 const northSide = (r, i) => (r.S[i].tx < 0 ? 1 : -1) * 1; // which side's normal points north (-z)
 const STUCCO = [0xe8dcc0, 0xe9c9a4, 0xf0e2a8, 0xc9d8e2, 0xcfe0c4, 0xe7c3bd, 0xf1ede2, 0xd9c2a0, 0xbfa58a, 0xd6d0c4, 0xc7b299, 0xe3d3b0], ROOFS = [0xa5503a, 0x9a4a32, 0xb05c40, 0x6b635c, 0x7a6a5a, 0x54504c], DOORS = [0x6b3f24, 0x34495e, 0x7a2e2a, 0xefeadf, 0x2f4f3a], LAWNS = ['#74914a', '#7f9a4e', '#8a9c55', '#929a5c', '#6c8a46'], FENCES = [0x8a6a48, 0xe8e4da, 0xb5ab98, 0x74583c];
+const MATID = new Map(); for (const c of [...STUCCO, 0xe6dcc6, 0xe9e2cf, 0xe2b9a6, 0xbfd2de, 0xe9dfb4, 0xdfe6ea, 0x9a958a, 0xb5ab98]) MATID.set(c, 1); for (const c of ROOFS) MATID.set(c, 2); for (const c of [0x8a6a48, 0x74583c, 0x6b4f3a, 0xe8e4da]) MATID.set(c, 3); // 1 stucco, 2 roof tiles, 3 wood
 const GLASS = 0x26343f, TRIM = 0xf4f1e8, BINS = [];
 function windowAt(F, lx, ly, lz, w, h, face) { // face 0 front, 1 back, 2 right side (+x), 3 left side
   if (face < 2) { const k = face ? -1 : 1; F.box(lx, ly, lz + k * .03, w + .22, h + .22, .08, TRIM); F.box(lx, ly, lz + k * .06, w, h, .08, GLASS); }
@@ -288,7 +298,16 @@ for (const r of ROADS) { if (r.kind === 'stub') continue; const main = r.kind ==
     if ((r.kind === 'res' || r.kind === 'cul') && i % 18 === 9) { const p = along(r, i, 1, r.w / 2 + 2.25); if (nearRoad(p.x, p.z).d > 1.5) { const F = lotFrame(p.x, terrainH(p.x, p.z), p.z, Math.atan2(-p.nx, -p.nz)); F.box(0, 4.2, 0, .24, 8.4, .24, 0x6b4f3a, true); F.box(0, 7.7, 0, 2.2, .14, .14, 0x6b4f3a); F.box(0, 7.1, 0, 1.5, .12, .12, 0x6b4f3a); } }
     if (r.kind === 'hill' && i % 7 === 3) { const p = along(r, i, i % 2 ? 1 : -1, r.w / 2 + 3 + rnd() * 6); if (nearRoad(p.x, p.z).d > 2 && !FOOT.some(f => Math.hypot(f[0] - p.x, f[1] - p.z) < f[2] + 2)) tree(p.x, p.z, rnd() < .3); } });
 }
-{ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(CG.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(CG.col, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, metalness: 0, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; scene.add(m); window.__cityVerts = CG.pos.length / 3; CG.pos = CG.col = null; }
+{ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(CG.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(CG.col, 3)); g.setAttribute('matId', new THREE.Float32BufferAttribute(CG.mat, 1)); g.setAttribute('yaw', new THREE.Float32BufferAttribute(CG.yaw, 1)); g.computeVertexNormals();
+  const cmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, metalness: 0, side: THREE.DoubleSide });
+  cmat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { tS: { value: TEX.stucco }, tR: { value: TEX.roof }, tW: { value: TEX.wood }, aS: { value: TAVG.stucco }, aR: { value: TAVG.roof }, aW: { value: TAVG.wood } });
+    sh.vertexShader = 'attribute float matId; attribute float yaw; varying float vMat; varying vec3 vLp; varying vec3 vLn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    { vMat = matId; float c = cos(yaw), s = sin(yaw); vLp = vec3(position.x * c - position.z * s, position.y, position.x * s + position.z * c); vLn = vec3(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c); }`);
+    sh.fragmentShader = 'uniform sampler2D tS, tR, tW; uniform vec3 aS, aR, aW; varying float vMat; varying vec3 vLp; varying vec3 vLn;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    { vec3 an = abs(vLn); vec2 tuv = an.y > 0.5 ? (an.x > an.z ? vLp.zx : vLp.xz) : (an.x > an.z ? vLp.zy : vLp.xy);
+      vec3 dS = 1.0 + (texture2D(tS, tuv / 1.4).rgb / aS - 1.0) * 1.1, dR = texture2D(tR, tuv / 3.2).rgb / aR, dW = texture2D(tW, tuv / vec2(2.4, 1.6)).rgb / aW;
+      vec3 d = vMat > 2.5 ? dW : vMat > 1.5 ? dR : vMat > 0.5 ? dS : vec3(1.0); diffuseColor.rgb *= clamp(d, 0.4, 1.8); }`); };
+  const m = new THREE.Mesh(g, cmat); m.castShadow = m.receiveShadow = true; scene.add(m); window.__cityVerts = CG.pos.length / 3; CG.pos = CG.col = CG.mat = CG.yaw = null; }
 // ---- paint the map: base land first, then everything the plots drew, then the roads on top
 { const g = G2; g.globalCompositeOperation = 'destination-over'; // land goes under what the plots already painted
   for (let k = 0; k < 26000; k++) { g.fillStyle = `rgba(${90 + Math.random() * 50 | 0},${105 + Math.random() * 45 | 0},${50 + Math.random() * 30 | 0},.35)`; const s = 4 + Math.random() * 22; g.fillRect(Math.random() * 4096, Math.random() * 4096, s, s); }
@@ -306,6 +325,11 @@ for (const r of ROADS) { if (r.kind === 'stub') continue; const main = r.kind ==
   stroke(RD.B, .55, '#e0b020'); stroke(RD.B, .17, '#3b3c41'); stroke(RD.H, .2, '#d9aa20');
   for (const r of ROADS) for (const e of [r.S[0], r.S[r.S.length - 1]]) { let o = null; for (const q of ROADS) if (q !== r && (q.kind === 'main' || q.kind === 'art') && q.S.some(s => Math.hypot(s.x - e.x, s.z - e.z) < 3)) o = q; if (o) disc(e.x, e.z, o.w / 2 - .1, '#3b3c41'); }
   disc(0, 50, 8.5, '#3b3c41'); groundTex.needsUpdate = true;
+  // which texture goes where, read back from the painted colours: red = asphalt, green = concrete, blue = none (pools), nothing = grass
+  const N = 2048, src = g.getImageData(0, 0, 4096, 4096).data, out = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * 2 * 4096 + x * 2) * 4, r = src[i], gg = src[i + 1], b = src[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), o = (y * N + x) * 4;
+    if (b > r + 20) out[o + 2] = 255; else if (mx - mn < 26) { if (r + gg + b < 300) out[o] = 255; else out[o + 1] = 255; } else if (r - b > 120) out[o] = 255; out[o + 3] = 255; }
+  const mt = new THREE.DataTexture(out, N, N, THREE.RGBAFormat); mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter; mt.generateMipmaps = true; mt.needsUpdate = true; maskU.value = mt;
 }
 // ---- footpath spots people walk between
 const SPOTS = [];
