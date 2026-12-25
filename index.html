@@ -66,43 +66,74 @@ function trackBody(body, mesh) { bodies.push({ body, mesh }); scene.add(mesh); r
 function syncBodies() { for (const b of bodies) { const t = b.body.translation(), r = b.body.rotation(); b.mesh.position.set(t.x, t.y, t.z); b.mesh.quaternion.set(r.x, r.y, r.z, r.w); } }
 
 // ============================================================ terrain
-const TER = { size: 440, n: 220 }; TER.step = TER.size / TER.n;
+const TER = { size: 600, n: 240 }; TER.step = TER.size / TER.n; const HALF = TER.size / 2;
 function h2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
 function vnoise(x, z) { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v); const a = h2(i, j), b = h2(i + 1, j), c = h2(i, j + 1), d = h2(i + 1, j + 1); return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv; }
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const PADX = 125, PADZ = 172, PAD = 125; // the tarmac pad
-function padMask(x, z) { return 1 - sstep(0, 18, Math.max(Math.abs(x) - PADX, Math.abs(z) - PADZ)); }
-function terrainH(x, z) {
-  const pm = padMask(x, z);
-  let h = (vnoise(x * .018 + 7, z * .018) - .5) * 4 + (vnoise(x * .06, z * .06 + 3) - .5) * .9;
-  const dh = Math.hypot(x - 160, z + 150); h += 26 * (1 - sstep(0, 95, dh)) * (.85 + .15 * vnoise(x * .05, z * .05));
-  const dh2 = Math.hypot(x + 165, z - 140); h += 12 * (1 - sstep(0, 70, dh2));
-  return h * (1 - pm);
+let _seed = 20261; const rnd = () => { _seed |= 0; _seed = _seed + 0x6D2B79F5 | 0; let t = Math.imul(_seed ^ _seed >>> 15, 1 | _seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+// the stunt lot: a flat tarmac yard on the south side with the ramps and crates
+const LOT = { x: 70, z: 215, hx: 56, hz: 34 };
+function lotMask(x, z) { return 1 - sstep(0, 14, Math.max(Math.abs(x - LOT.x) - LOT.hx, Math.abs(z - LOT.z) - LOT.hz)); }
+// land before the roads are cut in: a gently rolling basin, hills along the north, a rim all round
+function rawH(x, z) {
+  let h = (vnoise(x * .007 + 3, z * .007 + 9) - .5) * 5 + (vnoise(x * .02, z * .02 + 3) - .5) * .8;
+  h += sstep(125, 300, -z) * (26 + 12 * vnoise(x * .012 + 4, 2.5));
+  h += 34 * sstep(258, 300, Math.max(Math.abs(x), Math.abs(z)));
+  return h * (1 - lotMask(x, z));
 }
+// ---- roads: smooth curves through hand-placed points, nothing on a grid
+const ROADS = [];
+function road(name, kind, w, pts) {
+  const c = new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], 0, p[1])), false, 'centripetal'), len = c.getLength(), n = Math.max(2, Math.round(len / 2)), sp = c.getSpacedPoints(n);
+  const r = { name, kind, w, len, step: len / n, S: null };
+  r.S = sp.map((p, i) => { const a = sp[Math.max(0, i - 1)], b = sp[Math.min(n, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: p.x, z: p.z, tx: (b.x - a.x) / l, tz: (b.z - a.z) / l, h: rawH(p.x, p.z), i, r }; });
+  for (let k = 0; k < 3; k++) { const hs = r.S.map(s => s.h); r.S.forEach((s, i) => { let a = 0, m = 0; for (let j = -5; j <= 5; j++) { const q = hs[i + j]; if (q !== undefined) { a += q; m++; } } s.h = a / m; }); }
+  ROADS.push(r); return r;
+}
+const RD = {
+  A: road('Boulevard', 'main', 14, [[-262, 122], [-180, 100], [-90, 60], [0, 50], [90, 70], [170, 40], [262, 28]]),
+  B: road('Avenue', 'art', 11, [[-42, 262], [-20, 180], [-4, 110], [0, 50], [20, -40], [-10, -120], [30, -200]]),
+  R1: road('R1', 'res', 8, [[-90, 60], [-112, 0], [-150, -50], [-142, -108], [-90, -140], [-10, -120]]),
+  R2: road('R2', 'res', 8, [[20, -40], [80, -52], [130, -20], [170, 40]]),
+  R3: road('R3', 'cul', 8, [[-150, -50], [-198, -62], [-228, -100]]),
+  R4: road('R4', 'res', 8, [[-180, 100], [-172, 160], [-122, 202], [-60, 212], [-27, 205]]),
+  R5: road('R5', 'cul', 8, [[90, 70], [96, 120], [150, 150], [212, 150], [240, 108]]),
+  R6: road('R6', 'cul', 8, [[-122, 202], [-112, 152], [-70, 128]]),
+  R7: road('R7', 'res', 8, [[80, -52], [92, -110], [62, -160], [30, -200]]),
+  R8: road('R8', 'stub', 8, [[-21, 186], [0, 196], [16, 204]]),
+  R9: road('R9', 'res', 8, [[-112, 0], [-60, -18], [-30, -60], [-10, -120]]),
+  H: road('Hill Drive', 'hill', 8, [[30, -200], [86, -224], [142, -206], [196, -224], [236, -200], [250, -150], [244, -90], [224, -30], [196, 32]]),
+};
+const RGRID = new Map(), RC = 20;
+for (const r of ROADS) for (const s of r.S) { const k = Math.floor(s.x / RC) + ',' + Math.floor(s.z / RC); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(s); }
+function nearRoad(x, z) { // distance to the nearest road edge, and that road sample
+  const ci = Math.floor(x / RC), cj = Math.floor(z / RC); let best = 1e9, bs = null;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const L = RGRID.get(i + ',' + j); if (!L) continue; for (const s of L) { const d = Math.hypot(s.x - x, s.z - z) - s.r.w / 2; if (d < best) { best = d; bs = s; } } }
+  return bs ? { d: best, s: bs } : null;
+}
+function terrainH(x, z) { // the land, levelled across each road so streets on a slope are not tilted
+  const raw = rawH(x, z), n = nearRoad(x, z); if (!n) return raw; const m = (1 - sstep(3, 13, n.d)) * (1 - lotMask(x, z)); if (m <= 0) return raw;
+  const s = n.s, dot = (x - s.x) * s.tx + (z - s.z) * s.tz, nb = s.r.S[s.i + (dot >= 0 ? 1 : -1)] || s, hh = lerp(s.h, nb.h, clamp(Math.abs(dot) / s.r.step, 0, 1));
+  return raw + (hh - raw) * m;
+}
+// the ground is one big painted map: grass, lawns, driveways, footpaths, roads and road lines
+const GCV = document.createElement('canvas'); GCV.width = GCV.height = 4096; const G2 = GCV.getContext('2d'), GK = 4096 / TER.size, gpx = v => (v + HALF) * GK;
+const groundTex = new THREE.CanvasTexture(GCV); groundTex.flipY = false; groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = 8;
 {
   const n = TER.n, hf = new Float32Array((n + 1) * (n + 1)), geo = new THREE.PlaneGeometry(TER.size, TER.size, n, n); geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), C = new THREE.Color(), grass = new THREE.Color(0x6f8f4a), grass2 = new THREE.Color(0x5e7d3e), tar = new THREE.Color(0x3b3d42), tar2 = new THREE.Color(0x45474d);
-  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = terrainH(x, z); pos.setY(i, h); const pm = padMask(x, z), g = h2(Math.round(x * 3), Math.round(z * 3)); C.copy(grass).lerp(grass2, g).lerp(C.clone().copy(tar).lerp(tar2, g * .6), pm); col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, metalness: 0 })); ground.receiveShadow = true; scene.add(ground);
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, terrainH(x, z)); uv.setXY(i, x / TER.size + .5, z / TER.size + .5); }
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: groundTex, roughness: .95, metalness: 0 })); ground.receiveShadow = true; scene.add(ground);
   // rapier heightfield: (n+1)x(n+1) samples, column-major; verified against the mesh by the harness
-  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const x = -TER.size / 2 + i * TER.step, z = -TER.size / 2 + j * TER.step; hf[i * (n + 1) + j] = terrainH(x, z); }
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const x = -HALF + i * TER.step, z = -HALF + j * TER.step; hf[i * (n + 1) + j] = terrainH(x, z); }
   const gb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   world.createCollider(RAPIER.ColliderDesc.heightfield(n, n, hf, { x: TER.size, y: 1, z: TER.size }).setFriction(1).setRestitution(0), gb);
   gb.userData = { ground: true };
+  for (const [x, z, w, d] of [[0, -HALF + 2, TER.size, 1], [0, HALF - 2, TER.size, 1], [-HALF + 2, 0, 1, TER.size], [HALF - 2, 0, 1, TER.size]]) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, 60, d / 2).setTranslation(x, 30, z), gb);
 }
 window.__terrainH = terrainH;
-
-// painted lines on the pad
-const paintMat = new THREE.MeshBasicMaterial({ color: 0xe8e4d8, transparent: true, opacity: .85, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
-const yellowMat = new THREE.MeshBasicMaterial({ color: 0xf2c21a, transparent: true, opacity: .9, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
-function paintRect(x, z, w, d, rot = 0, mat = paintMat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x, .015, z); scene.add(m); }
-function paintRing(x, z, r, wdt, mat = paintMat) { const m = new THREE.Mesh(new THREE.RingGeometry(r - wdt / 2, r + wdt / 2, 96), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, .015, z); scene.add(m); }
-paintRing(-60, -50, 25, .3); paintRing(-60, -50, 12, .25); paintRing(-60, -50, .8, .4, yellowMat);
-for (let z = -100; z <= 100; z += 8) paintRect(0, z, .25, 4);
-paintRect(0, 0, 220, .3, Math.PI / 2, yellowMat); paintRect(0, 0, .3, 220, Math.PI / 2, yellowMat);
-for (let x = -84; x <= 84; x += 12) paintRect(x, 60, .2, 2, 0, yellowMat);
-paintRect(-75, 95, 30, 3.2); for (let k = 0; k < 6; k++) paintRect(-90 + k * 6, 95, 3, 3.2, 0, k % 2 ? paintMat : yellowMat);
 
 // ============================================================ static structures
 const M = {
@@ -111,7 +142,7 @@ const M = {
   crate: new THREE.MeshStandardMaterial({ color: 0xb8863c, roughness: .85 }), crate2: new THREE.MeshStandardMaterial({ color: 0x9a6f2c, roughness: .85 }),
   barrel: new THREE.MeshStandardMaterial({ color: 0x2f6fd8, roughness: .5, metalness: .3 }), barrel2: new THREE.MeshStandardMaterial({ color: 0xd84a2f, roughness: .5, metalness: .3 }),
   tyre: new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: .95 }), cone: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: .7 }),
-  white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: .8 }), bank: new THREE.MeshStandardMaterial({ color: 0x4a4c52, roughness: .9 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: .8 }), bin: new THREE.MeshStandardMaterial({ color: 0x2f5d3a, roughness: .7 }), bin2: new THREE.MeshStandardMaterial({ color: 0x2a4f7a, roughness: .7 }), bank: new THREE.MeshStandardMaterial({ color: 0x4a4c52, roughness: .9 }),
 };
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 function staticBox(x, y, z, sx, sy, sz, q, mat = M.concrete, friction = 1) {
@@ -133,20 +164,158 @@ function ramp(x, z, yaw, len, h, w, mat = M.ramp) {
   const tri = [0, 1, 2, 0, 2, 3, 1, 4, 2, 0, 3, 5, 3, 2, 4, 3, 4, 5], pos = []; for (const i of tri) pos.push(...P[i]);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.position.set(x, .01, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; scene.add(m);
 }
-ramp(60, -50, 0, 9, 1.6, 6);                       // kicker
-ramp(0, -150, 0, 16, 4.2, 8); ramp(0, -102, Math.PI, 16, 4.2, 8); // big jump: launch and landing
-ramp(-40, -150, 0, 7, .9, 5); ramp(-40, -133, Math.PI, 7, .9, 5);   // small double
-for (let k = 0; k < 12; k++) staticBox(-30 + k * 1.1, .04, -80, .5, .08, 6, null, M.white);  // rumble strip
-for (const x of [40, 46, 52]) { const rb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, 0, 90).setRotation(qEuler(0, 0, Math.PI / 2))); world.createCollider(RAPIER.ColliderDesc.cylinder(3.5, .32).setFriction(1), rb); const m = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, 7, 14), M.white); m.rotation.z = Math.PI / 2; m.position.set(x, 0, 90); m.castShadow = true; scene.add(m); } // speed bumps
-// banked curve: half ring of radius ~42 around (130, 40), banked 24°, with ramped entry and exit
-{ const cx = 150, cz = 30, R = 42, N = 22, bank = .42; for (let k = 0; k < N; k++) { const a0 = Math.PI * .5 + Math.PI * (k / N), a1 = Math.PI * .5 + Math.PI * ((k + 1) / N), am = (a0 + a1) / 2, segLen = R * (a1 - a0) * 1.08, ease = Math.min(1, Math.min(k, N - 1 - k) / 3 + .2), b = bank * ease, W = 12;
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -am, 0, 'YXZ')).multiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 0, 1), -b));
-  const mid = V3(cx + Math.cos(am) * (R + W / 2 * Math.cos(b) - 6), (W / 2) * Math.sin(b) - .25, cz + Math.sin(am) * (R + W / 2 * Math.cos(b) - 6));
-  staticBox(mid.x, mid.y, mid.z, W, .5, segLen, { x: q.x, y: q.y, z: q.z, w: q.w }, M.bank); } }
-// boundary wall
-for (const [x, z, w, d] of [[0, -218, 436, 1], [0, 218, 436, 1], [-218, 0, 1, 436], [218, 0, 1, 436]]) staticBox(x, 0, z, w, 3, d, null, M.steel);
-// a wall to crash into, and a pillar line
-staticBox(95, 1.2, -95, 12, 2.4, .6, qEuler(0, .4, 0), M.concrete);
+// ============================================================ the town
+// every building, tree and pole goes into one vertex-coloured mesh; solid parts get a box collider on one fixed body
+const cityRB = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+const CG = { pos: [], col: [] }, _cm = new THREE.Matrix4(), _cc = new THREE.Color(), _cv = V3(), _cs = V3(), _ce = new THREE.Euler(), _cq = new THREE.Quaternion();
+const arrOf = g => g.toNonIndexed().attributes.position.array;
+const UB = arrOf(new THREE.BoxGeometry(1, 1, 1));
+function roofArr(inset) { const r = .5 - inset, P = [[-.5, 0, .5], [.5, 0, .5], [.5, 0, -.5], [-.5, 0, -.5], [-r, 1, 0], [r, 1, 0]], T = [0, 1, 5, 0, 5, 4, 2, 3, 4, 2, 4, 5, 1, 2, 5, 3, 0, 4], a = []; for (const i of T) a.push(...P[i]); return new Float32Array(a); }
+const HIP = roofArr(.3), GAB = roofArr(.001);
+const TRUNK = arrOf(new THREE.CylinderGeometry(.14, .22, 1, 6)), FROND = arrOf(new THREE.ConeGeometry(.5, 1, 4)), BLOB = arrOf(new THREE.IcosahedronGeometry(1, 0)), CYL = arrOf(new THREE.CylinderGeometry(.5, .5, 1, 8));
+function addGeo(arr, m, color) { _cc.set(color); for (let i = 0; i < arr.length; i += 3) { _cv.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(m); CG.pos.push(_cv.x, _cv.y, _cv.z); CG.col.push(_cc.r, _cc.g, _cc.b); } }
+function put(arr, x, y, z, sx, sy, sz, color, ry = 0, rz = 0) { addGeo(arr, _cm.compose(_cv.set(x, y, z).clone(), _cq.setFromEuler(_ce.set(0, ry, rz, 'YZX')), _cs.set(sx, sy, sz)), color); }
+function lotFrame(cx, cy, cz, yaw) { // a local frame for one plot: +z is the front, facing the street
+  const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw), o = V3(cx, cy, cz), rq = { x: q.x, y: q.y, z: q.z, w: q.w };
+  const F = { cx, cy, cz, yaw, w: (lx, ly, lz) => V3(lx, ly, lz).applyQuaternion(q).add(o),
+    box(lx, ly, lz, sx, sy, sz, color, solid) { const p = F.w(lx, ly, lz); addGeo(UB, _cm.compose(p, q, _cs.set(sx, sy, sz)), color); if (solid) world.createCollider(RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(p.x, p.y, p.z).setRotation(rq).setFriction(.7), cityRB); },
+    geo(arr, lx, ly, lz, sx, sy, sz, color) { addGeo(arr, _cm.compose(F.w(lx, ly, lz), q, _cs.set(sx, sy, sz)), color); },
+    paint(fn) { G2.save(); G2.translate(gpx(cx), gpx(cz)); G2.rotate(-yaw); G2.scale(GK, GK); fn(G2); G2.restore(); } };
+  return F;
+}
+function signAt(F, text, lx, ly, lz, w, h, bg, fg) { const c = document.createElement('canvas'); c.width = 512; c.height = Math.max(32, Math.round(512 * h / w)); const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = fg; x.font = 'bold ' + Math.round(c.height * .66) + 'px Impact, "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, c.height * .54, 480); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); m.position.copy(F.w(lx, ly, lz)); m.rotation.y = F.yaw; scene.add(m); }
+const FOOT = []; // what is already built: [x, z, radius]
+function groundTop(cx, cz, W, D, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw); let lo = 1e9, hi = -1e9; for (const [a, b] of [[0, 0], [-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]) { const h = terrainH(cx + a * W * c + b * D * s, cz - a * W * s + b * D * c); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi }; }
+function clearOf(cx, cz, W, D, yaw, pad) { // not on a road or footpath, not on another building, not in the stunt lot or off the map
+  const c = Math.cos(yaw), s = Math.sin(yaw), w2 = W / 2 + pad, d2 = D / 2 + pad;
+  for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1], [1, 0], [-1, 0], [.5, 1], [-.5, 1]]) { const x = cx + a * w2 * c + b * d2 * s, z = cz - a * w2 * s + b * d2 * c; if (Math.max(Math.abs(x), Math.abs(z)) > 256) return false; if (Math.abs(x - LOT.x) < LOT.hx + 8 && Math.abs(z - LOT.z) < LOT.hz + 8) return false; const n = nearRoad(x, z); if (n && n.d < 2.8) return false; }
+  const r = Math.hypot(W, D) / 2 * .82; for (const f of FOOT) if (Math.hypot(f[0] - cx, f[1] - cz) < f[2] + r) return false; return true;
+}
+const along = (r, i, side, off) => { const s = r.S[i]; return { x: s.x - s.tz * side * off, z: s.z + s.tx * side * off, nx: -s.tz * side, nz: s.tx * side }; };
+function site(r, i, side, setback, W, D, force) { // a plot beside road sample i, set back from the footpath, facing the street
+  const p = along(r, i, side, r.w / 2 + 2.4 + setback + D / 2), yaw = Math.atan2(-p.nx, -p.nz); if (!force && !clearOf(p.x, p.z, W, D, yaw, 1.2)) return null;
+  const g = groundTop(p.x, p.z, W, D, yaw); FOOT.push([p.x, p.z, Math.hypot(W, D) / 2 * .82]); const F = lotFrame(p.x, g.hi + .12, p.z, yaw); F.slope = g.hi - g.lo; F.setback = setback; F.W = W; F.D = D; return F;
+}
+const nearestI = (r, x, z) => { let b = 0, bd = 1e9; r.S.forEach((s, i) => { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = i; } }); return b; };
+const northSide = (r, i) => (r.S[i].tx < 0 ? 1 : -1) * 1; // which side's normal points north (-z)
+const STUCCO = [0xe8dcc0, 0xe9c9a4, 0xf0e2a8, 0xc9d8e2, 0xcfe0c4, 0xe7c3bd, 0xf1ede2, 0xd9c2a0, 0xbfa58a, 0xd6d0c4, 0xc7b299, 0xe3d3b0], ROOFS = [0xa5503a, 0x9a4a32, 0xb05c40, 0x6b635c, 0x7a6a5a, 0x54504c], DOORS = [0x6b3f24, 0x34495e, 0x7a2e2a, 0xefeadf, 0x2f4f3a], LAWNS = ['#74914a', '#7f9a4e', '#8a9c55', '#929a5c', '#6c8a46'], FENCES = [0x8a6a48, 0xe8e4da, 0xb5ab98, 0x74583c];
+const GLASS = 0x26343f, TRIM = 0xf4f1e8, BINS = [];
+function windowAt(F, lx, ly, lz, w, h, face) { // face 0 front, 1 back, 2 right side (+x), 3 left side
+  if (face < 2) { const k = face ? -1 : 1; F.box(lx, ly, lz + k * .03, w + .22, h + .22, .08, TRIM); F.box(lx, ly, lz + k * .06, w, h, .08, GLASS); }
+  else { const k = face === 2 ? 1 : -1; F.box(lx + k * .03, ly, lz, .08, h + .22, w + .22, TRIM); F.box(lx + k * .06, ly, lz, .08, h, w, GLASS); }
+}
+function tree(x, z, palm, solid = true) { const y = terrainH(x, z);
+  if (palm) { const H = 7 + rnd() * 4; put(TRUNK, x, y + H / 2, z, 1, H, 1, 0x7a6850); const a0 = rnd() * 6; for (let k = 0; k < 8; k++) { const a = a0 + k * Math.PI / 4, dr = .35 + (k % 2) * .35, L = 2.6 + rnd() * .8; put(FROND, x + Math.cos(a) * L * .45 * Math.cos(dr), y + H - Math.sin(dr) * L * .45 + .1, z - Math.sin(a) * L * .45 * Math.cos(dr), .16, L, 1.1, k % 2 ? 0x4f7a34 : 0x5b8a3c, a, -(Math.PI / 2 + dr)); } }
+  else { const H = 2.2 + rnd() * 1.2, R = 1.8 + rnd() * 1.2; put(TRUNK, x, y + H / 2, z, 1.3, H, 1.3, 0x5c4a38); put(BLOB, x, y + H + R * .6, z, R, R * .85, R, pick([0x4d6b35, 0x58763a, 0x44602f]), rnd() * 6); }
+  if (solid) world.createCollider(RAPIER.ColliderDesc.cylinder(2, .24).setTranslation(x, y + 2, z), cityRB);
+}
+function house(F, o) { // a stucco bungalow (or a two-storey on the hill): living block, garage on one side, roof, door, windows, yard
+  const W = F.W, D = F.D, two = o.two, H = two ? 5.8 : 3.0, wall = pick(STUCCO), roof = pick(ROOFS), gW = 5.6, bW = W - gW, gs = o.gSide, bx = -gs * gW / 2, gx = gs * bW / 2, fz = D / 2, lotW = W + o.gap, sb = F.setback;
+  F.paint(g => { g.fillStyle = pick(LAWNS); g.fillRect(-lotW / 2, -D / 2 - 7, lotW, D + 7 + sb + 3); g.fillStyle = '#bdb8ac'; g.fillRect(gx - 2.6, fz, 5.2, sb + 3.4); const dx = bx + gs * (bW / 2 - 1.6); g.fillStyle = '#c9c4b8'; g.fillRect(dx - .6, fz, 1.2, sb + 3);
+    if (o.pool) { g.fillStyle = '#d8d4c8'; g.fillRect(bx - 3.6, -D / 2 - 5.6, 7.2, 4.4); g.fillStyle = '#3fa7c9'; g.fillRect(bx - 3, -D / 2 - 5, 6, 3.2); } });
+  F.box(0, -F.slope / 2 - 1.1, 0, W + .2, F.slope + 2.4, D + .2, 0x9a958a, false);
+  F.box(bx, H / 2, 0, bW, H, D, wall, true); F.box(gx, 1.35, fz - 2.6, gW, 2.7, 6.8, wall, true);
+  F.box(gx, 1.12, fz + .82, 4.6, 2.2, .1, 0xe9e5da); for (let k = 1; k < 4; k++) F.box(gx, k * .55, fz + .88, 4.6, .04, .04, 0xbcb7aa);
+  F.box(gx, 2.8, fz - 2.6, gW + .4, .22, 7.2, o.flat ? TRIM : roof);
+  if (o.flat) { F.box(bx, H + .14, 0, bW + .5, .28, D + .5, TRIM); F.box(bx, H + .4, 0, bW * .5, .5, D * .4, 0xc9c5ba); }
+  else F.geo(o.gable ? GAB : HIP, bx, H, 0, bW + 1.1, two ? 1.9 : 1.6, D + 1.1, roof);
+  const dx = bx + gs * (bW / 2 - 1.6); F.box(dx, 1.05, fz + .05, 1.0, 2.1, .1, pick(DOORS)); F.box(dx, .08, fz + .8, 2.4, .16, 1.6, 0xb9b5aa);
+  if (!o.flat) F.box(dx, 2.5, fz + .8, 2.8, .14, 1.9, roof);
+  const wx = [bx - gs * bW * .1, bx - gs * bW * .34]; for (const x of wx) { windowAt(F, x, 1.55, fz, 1.5, 1.2, 0); if (two) windowAt(F, x, 4.4, fz, 1.5, 1.2, 0); } if (two) windowAt(F, dx, 4.4, fz, 1.2, 1.2, 0);
+  for (const x of [bx - bW * .25, bx + bW * .25]) { windowAt(F, x, 1.55, -D / 2, 1.5, 1.2, 1); if (two) windowAt(F, x, 4.4, -D / 2, 1.5, 1.2, 1); }
+  windowAt(F, bx - gs * bW / 2, 1.55, 0, 1.4, 1.2, gs > 0 ? 3 : 2); if (two) windowAt(F, bx - gs * bW / 2, 4.4, 0, 1.4, 1.2, gs > 0 ? 3 : 2);
+  if (o.chim) F.box(bx - gs * bW * .3, H + 1.0, -D * .2, .7, 2.4, .7, 0x8a5a44);
+  if (o.fence) { const fc = pick(FENCES); F.box(0, .1, -D / 2 - 7, lotW, 2.6, .14, fc, true); for (const k of [-1, 1]) F.box(k * lotW / 2, .1, -D / 2 - 2, .14, 2.6, 10, fc, true); }
+  if (o.tree) { const p = F.w(bx - gs * bW * .2, 0, fz + sb * .55); if (nearRoad(p.x, p.z).d > 3.2) tree(p.x, p.z, o.tree === 2); }
+  if (o.bin) { const p = F.w(gx + gs * 3.4, 0, fz + sb + .6); BINS.push([p.x, p.z, F.yaw]); }
+}
+// ---- the boulevard strip around the Avenue junction: shops, a gas station, apartments
+const A = RD.A, SPAWN = { x: 0, y: 1, z: 0, yaw: 0, px: 0, pz: 0 };
+{ // strip mall with a car park, north side
+  const i = nearestI(A, -50, 55), F = site(A, i, northSide(A, i), 17, 46, 12, true), W = 46, D = 12, H = 4.6, fz = D / 2;
+  F.paint(g => { g.fillStyle = '#44454a'; g.fillRect(-W / 2 - 2, fz, W + 4, 19.6); g.strokeStyle = '#d8d4c8'; g.lineWidth = .14; for (let x = -W / 2 + 1; x <= W / 2 - 1; x += 2.75) { g.beginPath(); g.moveTo(x, fz + 1.2); g.lineTo(x, fz + 6.4); g.stroke(); } g.fillStyle = '#b3afa4'; g.fillRect(-W / 2, fz, W, 1.2); });
+  F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); F.box(0, H / 2, 0, W, H, D, 0xe6dcc6, true); F.box(0, 1.7, fz + .04, W - 1, 2.6, .1, GLASS); F.box(0, 3.75, fz + .5, W + .4, 1.3, 1.2, 0x2f8f8a); F.box(0, H + .1, 0, W + .4, .25, D + .4, TRIM);
+  for (let k = 0; k <= 5; k++) F.box(-W / 2 + .4 + k * (W - .8) / 5, 1.6, fz + .5, .5, 3.2, .5, 0xe6dcc6, true);
+  ['LIQUOR', 'DONUT HOLE', 'LAUNDROMAT', 'PAWN & LOAN', 'TACO BARN'].forEach((t, k) => signAt(F, t, -W / 2 + (k + .5) * W / 5, 3.75, fz + 1.12, 7.6, 1.0, ['#b3261e', '#f2b632', '#2a5fa8', '#1d1d1f', '#e06a1b'][k], k === 1 ? '#5a2a12' : '#ffffff'));
+  for (const k of [-1, 1]) tree(F.w(k * (W / 2 + 4), 0, fz + 10).x, F.w(k * (W / 2 + 4), 0, fz + 10).z, true);
+}
+{ // corner store, south side
+  const i = nearestI(A, -48, 55), F = site(A, i, -northSide(A, i), 9, 16, 12, true), W = 16, D = 12, fz = D / 2;
+  F.paint(g => { g.fillStyle = '#4a4b4f'; g.fillRect(-W / 2 - 5, fz, W + 10, 11.6); g.strokeStyle = '#d8d4c8'; g.lineWidth = .14; for (let x = -W / 2; x <= W / 2; x += 2.75) { g.beginPath(); g.moveTo(x, fz + 1.4); g.lineTo(x, fz + 6.2); g.stroke(); } });
+  F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); F.box(0, 2, 0, W, 4, D, 0xf1ede2, true); F.box(0, 1.5, fz + .04, W - 2, 2.2, .1, GLASS); F.box(0, 2.9, fz + .7, W, .25, 1.5, 0xb3261e); F.box(0, 4.1, 0, W + .4, .25, D + .4, 0xb3261e);
+  signAt(F, '24/7 MART', 0, 3.5, fz + .06, 9, 1.0, '#1f7a3a', '#ffffff');
+  F.box(-W / 2 - 1.2, .75, fz + 1, 1.1, 1.5, .8, 0xd8d8d8, true); // ice box
+}
+{ // gas station, south side: canopy over two pump islands, kiosk behind
+  const i = nearestI(A, 44, 60), F = site(A, i, -northSide(A, i), 0, 32, 26, true), W = 32, D = 26;
+  F.paint(g => { g.fillStyle = '#a9a59b'; g.fillRect(-W / 2, -D / 2, W, D + 2.6); g.fillStyle = '#8f8b82'; g.fillRect(-8, -1.5, 16, 9); });
+  F.box(0, 5.0, 3, 16, .6, 10, TRIM); F.box(0, 5.0, 8.02, 16.1, .62, .06, 0xc0392b); F.box(0, 5.0, -2.02, 16.1, .62, .06, 0xc0392b);
+  for (const [x, z] of [[-6.5, -.5], [6.5, -.5], [-6.5, 6.5], [6.5, 6.5]]) F.box(x, 2.35, z, .4, 4.7, .4, 0xd8d4c8, true);
+  for (const x of [-3.2, 3.2]) { F.box(x, .1, 3, 1.2, .2, 5, 0xb9b5aa, true); for (const z of [1.6, 4.4]) { F.box(x, .95, z, .7, 1.5, .5, 0xc0392b, true); F.box(x, 1.25, z, .72, .4, .52, 0xf1ede2); } }
+  F.box(0, 1.8, -9, 14, 3.6, 6, 0xe9e2cf, true); F.box(0, 1.6, -5.96, 10, 2.2, .1, GLASS); F.box(0, 3.7, -9, 14.4, .25, 6.4, 0xc0392b); signAt(F, 'GASOLINO', 0, 3.1, -5.9, 7, .8, '#c0392b', '#ffffff');
+  F.box(-13, 3.2, 10.5, .35, 6.4, .35, 0xd8d4c8, true); F.box(-13, 6.2, 10.5, 3.4, 1.6, .4, 0xc0392b); signAt(F, 'GASOLINO', -13, 6.2, 10.72, 3.2, 1.3, '#c0392b', '#ffffff');
+  const c = F.w(-12, 1, 5.5), p = F.w(-12, 1.1, 1.5); Object.assign(SPAWN, { x: c.x, y: terrainH(c.x, c.z) + 1, z: c.z, yaw: F.yaw + Math.PI / 2, px: p.x, pz: p.z });
+}
+function apartments(x0, z0, north, col, name) { const i = nearestI(A, x0, z0), F = site(A, i, (north ? 1 : -1) * northSide(A, i), 5, 28, 12, true), W = 28, D = 12, H = 9.3, fz = D / 2;
+  F.paint(g => { g.fillStyle = '#7f9a4e'; g.fillRect(-W / 2 - 2, fz, W + 4, 8); g.fillStyle = '#c9c4b8'; g.fillRect(-1.2, fz, 2.4, 8); g.fillStyle = '#4a4b4f'; g.fillRect(-W / 2 - 2, -D / 2 - 9, W + 4, 9); });
+  F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); F.box(0, H / 2, 0, W, H, D, col, true); F.box(0, H + .15, 0, W + .5, .3, D + .5, TRIM); F.box(0, H / 2, fz + .6, 3.2, H + .6, 1.2, TRIM, true); F.box(0, 1.1, fz + 1.22, 1.6, 2.2, .1, GLASS);
+  for (let fl = 0; fl < 3; fl++) for (const k of [-1, 1]) for (let j = 0; j < 3; j++) { const x = k * (3.6 + j * 4.2), y = 1.6 + fl * 3.1; windowAt(F, x, y, fz, 1.8, 1.3, 0); windowAt(F, x, y, -D / 2, 1.6, 1.2, 1); if (fl && j !== 1) { F.box(x, y - .85, fz + .6, 2.6, .12, 1.2, 0xc9c5ba); F.box(x, y - .4, fz + 1.18, 2.6, .8, .06, 0x55585c); } }
+  signAt(F, name, 0, H - .7, fz + 1.22, 3, .7, '#2b2b2e', '#e8d9a8'); for (const k of [-1, 1]) tree(F.w(k * (W / 2 - 3), 0, fz + 5).x, F.w(k * (W / 2 - 3), 0, fz + 5).z, true);
+}
+apartments(52, 60, true, 0xe2b9a6, 'PALM COURT'); apartments(128, 55, false, 0xbfd2de, 'EL SOL APTS'); apartments(118, 60, true, 0xe9dfb4, 'VISTA ARMS');
+{ // diner, north side
+  const i = nearestI(A, 86, 68), F = site(A, i, northSide(A, i), 10, 14, 9, true), W = 14, D = 9, fz = D / 2;
+  F.paint(g => { g.fillStyle = '#4a4b4f'; g.fillRect(-W / 2 - 4, fz, W + 8, 12.6); });
+  F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); F.box(0, 1.7, 0, W, 3.4, D, 0xdfe6ea, true); F.box(0, 1.7, fz + .04, W - 1.5, 1.6, .1, GLASS); F.box(0, .5, fz + .05, W, .5, .1, 0xc0392b); F.box(0, 3.55, 0, W + 1, .3, D + 1, 0xc0392b); signAt(F, "BIG AL'S DINER", 0, 4.3, fz - 1, 8, 1.1, '#f2b632', '#7a1a12'); F.box(0, 4.3, fz - 1.06, 8.2, 1.3, .1, 0x7a1a12);
+}
+// ---- houses along every street, turned to face the kerb where they stand
+function placeHouses(r) {
+  const hill = r.kind === 'hill', big = r.kind === 'main' || r.kind === 'art';
+  for (const side of [1, -1]) { let s = 12 + rnd() * 6; while (s < r.len - 12) { const i = Math.round(s / r.step), sm = r.S[i], W = hill ? 15 + rnd() * 4 : 12 + rnd() * 3.5, D = hill ? 10 + rnd() * 2 : 8 + rnd() * 2.2, gap = 2.5 + rnd() * 4.5;
+      if (r === A && sm.x > -88 && sm.x < 158) { s += 10; continue; }
+      const F = site(r, i, side, (big ? 8 : 5.5) + rnd() * 3, W, D); if (!F || F.slope > (hill ? 6.5 : 2.6)) { if (F) FOOT.pop(); s += 6; continue; }
+      const flat = rnd() < (hill ? .65 : .22); house(F, { two: hill ? rnd() < .55 : rnd() < .08, gSide: rnd() < .5 ? 1 : -1, flat, gable: rnd() < .45, chim: !flat && rnd() < .3, fence: rnd() < .65, pool: rnd() < (hill ? .55 : .2), tree: rnd() < .7 ? (rnd() < .45 ? 2 : 1) : 0, bin: !hill && rnd() < .4, gap });
+      s += W + gap; } }
+}
+for (const k of ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R9', 'B', 'A', 'H']) placeHouses(RD[k]);
+for (const r of [RD.R3, RD.R5, RD.R6]) { const e = r.S[r.S.length - 1]; for (const a of [-1.1, 0, 1.1]) { const dx = e.tx * Math.cos(a) - e.tz * Math.sin(a), dz = e.tx * Math.sin(a) + e.tz * Math.cos(a), W = 13, D = 9, x = e.x + dx * (11.4 + 5 + D / 2), z = e.z + dz * (11.4 + 5 + D / 2), yaw = Math.atan2(-dx, -dz); if (!clearOf(x, z, W, D, yaw, 1)) continue; const g = groundTop(x, z, W, D, yaw); if (g.hi - g.lo > 2.6) continue; FOOT.push([x, z, 7]); const F = lotFrame(x, g.hi + .12, z, yaw); F.slope = g.hi - g.lo; F.setback = 5; F.W = W; F.D = D; house(F, { gSide: 1, gable: true, fence: true, tree: 1, gap: 3, bin: true }); } }
+// ---- street furniture: palms and lights on the big roads, power poles on the side streets
+for (const r of ROADS) { if (r.kind === 'stub') continue; const main = r.kind === 'main', art = r.kind === 'art';
+  r.S.forEach((s, i) => { if (i < 3 || i > r.S.length - 4) return;
+    if ((main || art) && i % 16 === 8) { const side = (i / 16 | 0) % 2 ? 1 : -1, p = along(r, i, side, r.w / 2 + .9); if (nearRoad(p.x, p.z).d > .5) { const F = lotFrame(p.x, terrainH(p.x, p.z), p.z, Math.atan2(-p.nx, -p.nz)); F.box(0, 3.6, 0, .18, 7.2, .18, 0x6f747a, true); F.box(0, 7.1, 1.3, .12, .12, 2.6, 0x6f747a); F.box(0, 7.02, 2.4, .34, .12, .8, 0xfff2c4); } }
+    if (main && i % 9 === 4) for (const side of [1, -1]) { const p = along(r, i, side, r.w / 2 + 2.0); if (nearRoad(p.x, p.z).d > 1.2) tree(p.x, p.z, true); }
+    if (art && i % 12 === 2) for (const side of [1, -1]) { const p = along(r, i, side, r.w / 2 + 2.0); if (nearRoad(p.x, p.z).d > 1.2) tree(p.x, p.z, false); }
+    if ((r.kind === 'res' || r.kind === 'cul') && i % 18 === 9) { const p = along(r, i, 1, r.w / 2 + 2.25); if (nearRoad(p.x, p.z).d > 1.5) { const F = lotFrame(p.x, terrainH(p.x, p.z), p.z, Math.atan2(-p.nx, -p.nz)); F.box(0, 4.2, 0, .24, 8.4, .24, 0x6b4f3a, true); F.box(0, 7.7, 0, 2.2, .14, .14, 0x6b4f3a); F.box(0, 7.1, 0, 1.5, .12, .12, 0x6b4f3a); } }
+    if (r.kind === 'hill' && i % 7 === 3) { const p = along(r, i, i % 2 ? 1 : -1, r.w / 2 + 3 + rnd() * 6); if (nearRoad(p.x, p.z).d > 2 && !FOOT.some(f => Math.hypot(f[0] - p.x, f[1] - p.z) < f[2] + 2)) tree(p.x, p.z, rnd() < .3); } });
+}
+{ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(CG.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(CG.col, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, metalness: 0, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; scene.add(m); window.__cityVerts = CG.pos.length / 3; CG.pos = CG.col = null; }
+// ---- paint the map: base land first, then everything the plots drew, then the roads on top
+{ const g = G2; g.globalCompositeOperation = 'destination-over'; // land goes under what the plots already painted
+  for (let k = 0; k < 26000; k++) { g.fillStyle = `rgba(${90 + Math.random() * 50 | 0},${105 + Math.random() * 45 | 0},${50 + Math.random() * 30 | 0},.35)`; const s = 4 + Math.random() * 22; g.fillRect(Math.random() * 4096, Math.random() * 4096, s, s); }
+  { const gr = g.createLinearGradient(0, gpx(-110), 0, gpx(-290)); gr.addColorStop(0, 'rgba(160,146,98,0)'); gr.addColorStop(1, 'rgba(160,146,98,.75)'); g.fillStyle = gr; g.fillRect(0, 0, 4096, gpx(-110)); }
+  g.fillStyle = '#7b8c4e'; g.fillRect(0, 0, 4096, 4096); g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#3f4045'; g.fillRect(gpx(LOT.x - LOT.hx), gpx(LOT.z - LOT.hz), LOT.hx * 2 * GK, LOT.hz * 2 * GK); g.strokeStyle = '#e8c21a'; g.lineWidth = .3 * GK; g.strokeRect(gpx(LOT.x - LOT.hx + 1.5), gpx(LOT.z - LOT.hz + 1.5), (LOT.hx * 2 - 3) * GK, (LOT.hz * 2 - 3) * GK);
+  const stroke = (r, width, style, off = 0, dash) => { g.beginPath(); r.S.forEach((s, i) => { const x = gpx(s.x - s.tz * off), y = gpx(s.z + s.tx * off); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.lineWidth = width * GK; g.strokeStyle = style; g.lineCap = dash ? 'butt' : 'round'; g.lineJoin = 'round'; g.setLineDash(dash ? dash.map(v => v * GK) : []); g.stroke(); };
+  const disc = (x, z, rad, style) => { g.beginPath(); g.arc(gpx(x), gpx(z), rad * GK, 0, 7); g.fillStyle = style; g.fill(); };
+  const culs = [RD.R3, RD.R5, RD.R6].map(r => r.S[r.S.length - 1]);
+  for (const r of ROADS) stroke(r, r.w + (r.kind === 'hill' ? 2.4 : 4.8), r.kind === 'hill' ? '#978d6e' : '#b3afa4'); for (const e of culs) disc(e.x, e.z, 11.4, '#b3afa4');
+  for (const r of ROADS) if (r.kind !== 'hill') stroke(r, r.w + .5, '#7d7a73'); for (const e of culs) disc(e.x, e.z, 9.25, '#7d7a73');
+  for (const r of ROADS) stroke(r, r.w, r.kind === 'main' || r.kind === 'art' ? '#3b3c41' : '#47484c'); for (const e of culs) disc(e.x, e.z, 9, '#47484c');
+  g.globalAlpha = .1; for (let k = 0; k < 9000; k++) { const r = ROADS[Math.random() * ROADS.length | 0], s = r.S[Math.random() * r.S.length | 0], o = (Math.random() - .5) * r.w * .9; g.fillStyle = Math.random() < .5 ? '#000' : '#888'; g.fillRect(gpx(s.x - s.tz * o), gpx(s.z + s.tx * o), 3 + Math.random() * 9, 3 + Math.random() * 9); } g.globalAlpha = 1;
+  stroke(A, .55, '#e0b020'); stroke(A, .17, '#3b3c41'); for (const o of [-3.5, 3.5]) stroke(A, .16, '#dcd8cc', o, [3, 7]);
+  stroke(RD.B, .55, '#e0b020'); stroke(RD.B, .17, '#3b3c41'); stroke(RD.H, .2, '#d9aa20');
+  for (const r of ROADS) for (const e of [r.S[0], r.S[r.S.length - 1]]) { let o = null; for (const q of ROADS) if (q !== r && (q.kind === 'main' || q.kind === 'art') && q.S.some(s => Math.hypot(s.x - e.x, s.z - e.z) < 3)) o = q; if (o) disc(e.x, e.z, o.w / 2 - .1, '#3b3c41'); }
+  disc(0, 50, 8.5, '#3b3c41'); groundTex.needsUpdate = true;
+}
+// ---- footpath spots people walk between
+const SPOTS = [];
+for (const r of ROADS) { r.sw = { 1: [], '-1': [] }; if (r.kind === 'hill' || r.kind === 'stub') continue; for (const side of [1, -1]) r.S.forEach((s, i) => { const p = along(r, i, side, r.w / 2 + 1.25), ok = nearRoad(p.x, p.z).d > .95 && Math.max(Math.abs(p.x), Math.abs(p.z)) < 250; r.sw[side][i] = ok ? [p.x, p.z] : null; if (ok) SPOTS.push({ r, i, side }); }); }
+function randSpot() { const sp = SPOTS[Math.floor(Math.random() * SPOTS.length)], p = sp.r.sw[sp.side][sp.i]; return [p[0], p[1], sp]; }
+function nextSpot(n) { const sp = n.tgtSp; if (!sp) { const s = randSpot(); n.tgtSp = s[2]; return s; }
+  if (!n.walkDir) n.walkDir = Math.random() < .5 ? 1 : -1; const j = sp.i + n.walkDir * (3 + Math.floor(Math.random() * 7)), p = sp.r.sw[sp.side][j]; if (p) { n.tgtSp = { r: sp.r, i: j, side: sp.side }; return [p[0], p[1]]; }
+  n.walkDir = -n.walkDir; const p2 = sp.r.sw[-sp.side][sp.i]; if (p2 && Math.random() < .5) { n.tgtSp = { r: sp.r, i: sp.i, side: -sp.side }; return [p2[0], p2[1]]; } const p0 = sp.r.sw[sp.side][sp.i]; return [p0[0], p0[1]]; }
+// ---- the stunt lot
+{ const X = LOT.x, Z = LOT.z; ramp(X + 22, Z - 14, 0, 9, 1.6, 6); ramp(X - 46, Z + 4, Math.PI / 2, 12, 3, 7); ramp(X - 4, Z + 4, -Math.PI / 2, 12, 3, 7); ramp(X + 40, Z + 20, Math.PI, 7, .9, 5); staticBox(X + 50, 1.2, Z - 24, 10, 2.4, .6, qEuler(0, .5, 0), M.concrete); }
 
 // ============================================================ dynamic props
 const PROPS = []; let propSeed = 1;
@@ -159,16 +328,18 @@ function barrel(x, y, z, red) { return dyn(null, RAPIER.ColliderDesc.cylinder(.4
 function tyre(x, y, z) { return dyn(null, RAPIER.ColliderDesc.cylinder(.11, .36).setMass(9).setFriction(.9).setRestitution(.35), new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .22, 14), M.tyre), x, y, z); }
 function cone(x, z) { const g = new THREE.ConeGeometry(.22, .62, 10); g.translate(0, 0, 0); return dyn(null, RAPIER.ColliderDesc.cone(.31, .22).setMass(2.2).setFriction(.8), new THREE.Mesh(g, M.cone), x, terrainH(x, z) + .32, z); }
 function pin(x, z) { return dyn(null, RAPIER.ColliderDesc.cuboid(.25, .9, .25).setMass(14).setFriction(.6), (() => { const m = new THREE.Mesh(boxGeo, M.white); m.scale.set(.5, 1.8, .5); return m; })(), x, .9, z); }
+function bin(x, z, yaw) { const m = new THREE.Mesh(boxGeo, propSeed++ % 2 ? M.bin : M.bin2); m.scale.set(.6, 1.05, .7); return dyn(null, RAPIER.ColliderDesc.cuboid(.3, .525, .35).setMass(11).setFriction(.6), m, x, terrainH(x, z) + .55, z, qEuler(0, yaw, 0)); }
 function spawnProps() {
   for (const rb of PROPS) { const i = bodies.findIndex(b => b.body === rb); if (i >= 0) { scene.remove(bodies[i].mesh); bodies.splice(i, 1); } world.removeRigidBody(rb); } PROPS.length = 0; propSeed = 1;
-  for (let x = -84; x <= 84; x += 12) cone(x, 60);                                            // slalom
-  for (let r = 0; r < 5; r++) for (let i = 0; i < 5 - r; i++) for (let j = 0; j < 5 - r; j++) crate(80 + i * 1.02 + r * .51, .5 + r * 1.0, 80 + j * 1.02 + r * .51); // pyramid
-  for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) pin(-100 + i * 1.3, 100 - i * .75 + j * 1.5);                                          // bowling pins
-  for (let k = 0; k < 10; k++) crate(-20 + k * 1.1, .5, 110, 1, qEuler(0, .3, 0)); for (let k = 0; k < 9; k++) crate(-19.5 + k * 1.1, 1.5, 110, 1, qEuler(0, .3, 0));             // wall
-  for (let k = 0; k < 14; k++) barrel(100 + (k % 7) * .75, .46 + Math.floor(k / 7) * .92, 20 + Math.floor(k / 7) * .02, k % 3 === 0);          // barrel stack
-  for (let k = 0; k < 12; k++) for (let h = 0; h < 3; h++) tyre(-20 + k * .8, .12 + h * .23, -40);                                             // tyre wall
-  for (let k = 0; k < 8; k++) crate(50 + k * 2.2, .5, -10, .8 + (k % 3) * .25);
-  for (let k = 0; k < 6; k++) barrel(30 - k * 1.1, .46, 30, k % 2);
+  const X = LOT.x, Z = LOT.z;
+  for (let x = -40; x <= 40; x += 10) cone(X + x, Z - 24);                                                                              // slalom
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 5 - r; i++) for (let j = 0; j < 5 - r; j++) crate(X + 30 + i * 1.02 + r * .51, .5 + r * 1.0, Z + 6 + j * 1.02 + r * .51); // pyramid
+  for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) pin(X - 38 + i * 1.3, Z + 22 - i * .75 + j * 1.5);                             // bowling pins
+  for (let k = 0; k < 10; k++) crate(X + 8 + k * 1.1, .5, Z + 24, 1, qEuler(0, .3, 0)); for (let k = 0; k < 9; k++) crate(X + 8.5 + k * 1.1, 1.5, Z + 24, 1, qEuler(0, .3, 0)); // wall
+  for (let k = 0; k < 14; k++) barrel(X + 44 + (k % 7) * .75, .46 + Math.floor(k / 7) * .92, Z - 6 + Math.floor(k / 7) * .02, k % 3 === 0);  // barrel stack
+  for (let k = 0; k < 12; k++) for (let h = 0; h < 3; h++) tyre(X - 20 + k * .8, .12 + h * .23, Z - 12);                                 // tyre wall
+  for (let k = 0; k < 6; k++) barrel(X - 30 - k * 1.1, .46, Z - 20, k % 2);
+  for (const [x, z, yaw] of BINS) bin(x, z, yaw);
 }
 spawnProps();
 function throwCrate() {
@@ -362,7 +533,7 @@ function makeCarBody() {
 }
 for (let i = 0; i < 4; i++) { const front = i < 2, left = i % 2 === 0; car.wheels.push({ front, left, hp: V3(left ? CAR.track / 2 : -CAR.track / 2, CAR.hardY, front ? CAR.wheelbase / 2 : -CAR.wheelbase / 2), w: 0, comp: 0, lastComp: 0, load: 0, slipA: 0, slipR: 0, kap: 0, alp: 0, grounded: false, steer: 0, cp: V3(), n: V3(0, 1, 0), fwd: V3(0, 0, 1), side: V3(1, 0, 0), skidLast: null, slip: 0, Fx: 0, Fy: 0 }); }
 buildCarMesh(); makeCarBody();
-function resetCar(x = 0, y = 1.0, z = 20, yaw = 0) {
+function resetCar(x = SPAWN.x, y = SPAWN.y, z = SPAWN.z, yaw = SPAWN.yaw) {
   if (Object.values(PANELS).some(p => p.gone || p.dmg > 0)) { for (const rb of DMG.loose) { const i = bodies.findIndex(b => b.body === rb); if (i >= 0) { scene.remove(bodies[i].mesh); bodies.splice(i, 1); } world.removeRigidBody(rb); } DMG.loose.length = 0; buildCarMesh(); }
   car.dead = false;
   const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw); car.body.setTranslation({ x, y, z }, true); car.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true); car.body.setLinvel({ x: 0, y: 0, z: 0 }, true); car.body.setAngvel({ x: 0, y: 0, z: 0 }, true); for (const w of car.wheels) { w.w = 0; w.comp = 0; w.kap = w.alp = 0; w.skidLast = null; } car.gear = 1; car.rpm = IDLE; car.reverse = false; }
@@ -501,8 +672,8 @@ function readInput(dt) {
 }
 
 // ============================================================ on foot: first person, crowbar, magnum, people, blood
-const PL = { mode: 'foot', yaw: Math.PI, pitch: 0, vy: 0, grounded: false, weapon: 0, ammo: 6, reloadT: 0, swingT: 9, fireT: 9, hitDue: -1, bob: 0, kick: 0 };
-PL.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(3.5, 1.0, 24));
+const PL = { mode: 'foot', yaw: SPAWN.yaw + Math.PI / 2, pitch: 0, vy: 0, grounded: false, weapon: 0, ammo: 6, reloadT: 0, swingT: 9, fireT: 9, hitDue: -1, bob: 0, kick: 0 };
+PL.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN.px, terrainH(SPAWN.px, SPAWN.pz) + 1.1, SPAWN.pz));
 PL.col = world.createCollider(RAPIER.ColliderDesc.capsule(.55, .35).setFriction(0), PL.body);
 PL.ctrl = world.createCharacterController(.02); PL.ctrl.enableAutostep(.4, .2, true); PL.ctrl.enableSnapToGround(.3); PL.ctrl.setApplyImpulsesToDynamicBodies(true); PL.ctrl.setMaxSlopeClimbAngle(.9);
 const plPos = () => { const t = PL.body.translation(); return V3(t.x, t.y, t.z); };
@@ -583,19 +754,18 @@ function bloodUpdate(dt) {
   blGeo.attributes.position.needsUpdate = true; for (const d of DECALS) if (d.s < d.to) { d.s = Math.min(d.to, d.s + dt * .25); d.m.scale.setScalar(d.s); }
 }
 // ---- people
-const NPCS = [], NPC_N = 14, TUNE = { armDown: .5, armSign: 1, kneeSign: 1, legSign: 1, face: 0 };
+const NPCS = [], NPC_N = 20, TUNE = { armDown: .5, armSign: 1, kneeSign: 1, legSign: 1, face: 0 };
 const _ax = V3(), _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion();
 function rotC(bone, ax, ay, az, ang, charQ) { if (!bone) return; _ax.set(ax, ay, az).applyQuaternion(charQ); bone.parent.getWorldQuaternion(_pq); _ax.applyQuaternion(_pq.invert()); bone.quaternion.premultiply(_rq.setFromAxisAngle(_ax, ang)); }
-function spawnNPC(x, z) {
+function spawnNPC(x, z, sp) {
   const model = skClone(GLB.cop.scene), g = new THREE.Group(); model.position.y = -.9; g.add(model); scene.add(g); model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
   const B = {}, find = s => { let r = null; model.traverse(o => { if (!r && o.isBone && o.name.toLowerCase().replace(/[\s_]+/g, ' ').includes(s)) r = o; }); return r; };
   for (const [k, s] of [['thR', 'leg right thigh'], ['thL', 'leg left thigh'], ['knR', 'leg right knee'], ['knL', 'leg left knee'], ['arR', 'arm right shoulder 2'], ['arL', 'arm left shoulder 2'], ['elR', 'arm right elbow'], ['elL', 'arm left elbow'], ['sp', 'spine middle'], ['hd', 'head neck upper']]) { B[k] = find(s); if (B[k]) B[k].userData.rest = B[k].quaternion.clone(); }
   const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, terrainH(x, z) + .95, z).lockRotations().setLinearDamping(.2).setCcdEnabled(true));
   const col = world.createCollider(RAPIER.ColliderDesc.capsule(.55, .32).setMass(75).setFriction(0).setRestitution(0), rb);
   const n = { g, model, B, rb, col, hp: 100, dead: false, gone: false, yaw: Math.random() * 6.28, phase: Math.random() * 6, tgt: null, idleT: Math.random() * 3, fleeT: 0, stuckT: 0, deadT: 0, limp: [0, 0, 0, 0, 0, 0].map(() => (Math.random() - .5) * 1.6), pos: () => { const t = n.rb.translation(); return V3(t.x, t.y, t.z); } };
-  rb.userData = { npc: n }; NPCS.push(n); return n;
+  n.tgtSp = sp; rb.userData = { npc: n }; NPCS.push(n); return n;
 }
-function randSpot() { for (let i = 0; i < 20; i++) { const x = (Math.random() * 2 - 1) * 105, z = (Math.random() * 2 - 1) * 150; if (Math.hypot(x - 150, z - 30) < 60) continue; return [x, z]; } return [0, 0]; }
 function alarm(p, r) { for (const n of NPCS) if (!n.dead && n.pos().distanceTo(p) < r) { n.fleeT = 8 + Math.random() * 5; n.tgt = null; } }
 function hurtNPC(n, dmg, point, dir, force, melee, part) {
   blood(point, dir, n.dead ? 8 : dmg > 150 ? 30 : 18); if (melee) playOnce('punch', .7);
@@ -644,7 +814,7 @@ function killNPC(n, dir, force, point) {
   ragPush(n, null, dir, force * .45, point);
   setTimeout(() => playOnce('bodyfall', .6), 350);
   const dead = NPCS.filter(k => k.dead && !k.gone); if (dead.length > 10) removeNPC(dead[0]);
-  setTimeout(() => { if (NPCS.filter(k => !k.dead).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1]); } }, 5000);
+  setTimeout(() => { if (NPCS.filter(k => !k.dead).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1], s[2]); } }, 5000);
 }
 function removeNPC(n) { n.gone = true; scene.remove(n.g); if (n.parts) for (const p of n.parts) world.removeRigidBody(p.rb); else world.removeRigidBody(n.rb); NPCS.splice(NPCS.indexOf(n), 1); }
 function npcUpdate(dt) {
@@ -653,14 +823,14 @@ function npcUpdate(dt) {
     const t = n.rb.translation(), lv = n.rb.linvel(); let speed = 0;
     if (!n.dead) {
       let vx = 0, vz = 0; n.fleeT -= dt;
-      if (n.fleeT > 0) { let dx = t.x - pp.x, dz = t.z - pp.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (Math.abs(t.x) > 112) dx = -Math.sign(t.x); if (Math.abs(t.z) > 160) dz = -Math.sign(t.z); vx = dx * 5.2; vz = dz * 5.2; }
+      if (n.fleeT > 0) { let dx = t.x - pp.x, dz = t.z - pp.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (Math.abs(t.x) > 250) dx = -Math.sign(t.x); if (Math.abs(t.z) > 250) dz = -Math.sign(t.z); vx = dx * 5.2; vz = dz * 5.2; }
       else if (n.idleT > 0) n.idleT -= dt;
-      else { if (!n.tgt) n.tgt = randSpot(); const dx = n.tgt[0] - t.x, dz = n.tgt[1] - t.z, l = Math.hypot(dx, dz); if (l < 1.5) { n.tgt = null; n.idleT = Math.random() * 4; } else { vx = dx / l * 1.35; vz = dz / l * 1.35; } }
-      const want = Math.hypot(vx, vz); speed = Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.tgt = randSpot(); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
+      else { if (!n.tgt) n.tgt = nextSpot(n); const dx = n.tgt[0] - t.x, dz = n.tgt[1] - t.z, l = Math.hypot(dx, dz); if (l < 1.5) { n.tgt = null; n.idleT = Math.random() * 4; } else { vx = dx / l * 1.35; vz = dz / l * 1.35; } }
+      const want = Math.hypot(vx, vz); speed = Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.walkDir = -(n.walkDir || 1); n.tgt = nextSpot(n); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
       n.rb.setLinvel({ x: lerp(lv.x, vx, .2), y: lv.y, z: lerp(lv.z, vz, .2) }, true);
       if (want > .1) { const y = Math.atan2(vx, vz) + TUNE.face; n.yaw += Math.atan2(Math.sin(y - n.yaw), Math.cos(y - n.yaw)) * Math.min(1, dt * 8); }
       n.g.position.set(t.x, t.y, t.z); n.g.quaternion.setFromAxisAngle(V3(0, 1, 0), n.yaw); n.phase += speed * dt * 2.6;
-      if (t.y < -20) { n.rb.setTranslation({ x: 0, y: 2, z: 0 }, true); }
+      if (t.y < -20) { const s = randSpot(); n.tgtSp = s[2]; n.tgt = null; n.rb.setTranslation({ x: s[0], y: terrainH(s[0], s[1]) + 1, z: s[1] }, true); }
     } else { n.deadT += dt; ragSync(n); if (t.y < -30) { removeNPC(n); break; }
       if (!n.pooled && n.deadT > 1.3 && Math.hypot(lv.x, lv.y, lv.z) < .4) { n.pooled = true; if (t.y - terrainH(t.x, t.z) < .8) splat(t.x, t.z, 1.3 + Math.random() * .6, true); } continue; }
     if (n.g.position.distanceTo(camera.getWorldPosition(_ax)) > 90) continue;
@@ -676,7 +846,7 @@ function npcUpdate(dt) {
     if (run) rotC(B.sp, 1, 0, 0, .25, q); if (n.dead) rotC(B.hd, 1, 0, 0, L[0] * .5, q);
   }
 }
-for (let i = 0; i < NPC_N; i++) { const [x, z] = randSpot(); spawnNPC(x, z); }
+for (let i = 0; i < NPC_N; i++) { const s = randSpot(); spawnNPC(s[0], s[1], s[2]); }
 // ---- the player model (no skeleton: the mesh is bent in code) and first-person hands cut from it
 const SCI = { g: new THREE.Group(), tp: false, armA: .75 };
 { const sc = GLB.sci.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), s = 1.8 / (bb.max.y - bb.min.y); const h = new THREE.Group(); sc.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); h.add(sc); h.scale.setScalar(s); SCI.g.add(h); SCI.g.visible = false; scene.add(SCI.g);
@@ -689,12 +859,13 @@ const SCI = { g: new THREE.Group(), tp: false, armA: .75 };
     cen.divideScalar(Math.max(nc, 1)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); all.divideScalar(Math.max(na, 1)); const dir = cen.clone().sub(all).normalize(); g.translate(-cen.x, -cen.y, -cen.z); g.scale(s, s, s); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(dir, V3(0, 0, -1))); g.computeVertexNormals();
     const m = new THREE.Mesh(g, body.material); m.frustumCulled = false; const holder = new THREE.Group(); holder.add(m); return holder; };
 }
-function sciPose(swing) { // arms hang down, limbs swing
+function sciPose(swing, sit = 0) { // arms hang down, limbs swing
   const p = SCI.body.geometry.attributes.position, B = SCI.base, bb = SCI.bb, zc = SCI.H === 'z', W = bb.max.x, top = zc ? bb.max.z : bb.max.y, bot = zc ? bb.min.z : bb.min.y, Ht = top - bot, sh = bot + Ht * .86, hip = bot + Ht * .56, sx = W * .29;
   for (let i = 0; i < p.count; i++) { let x = B[i * 3], f = zc ? B[i * 3 + 1] : B[i * 3 + 2], u = zc ? B[i * 3 + 2] : B[i * 3 + 1]; const sd = x >= 0 ? 1 : -1;
     const wa = clamp((Math.abs(x) - sx * .8) / (sx * .5), 0, 1);
-    if (wa > 0 && (u > hip || Math.abs(x) > W * .4)) { const a = -sd * SCI.armA * wa, dx = x - sd * sx, du = u - sh, c = Math.cos(a), s = Math.sin(a); x = sd * sx + dx * c - du * s; u = sh + dx * s + du * c; const b = sd * swing * .7 * wa, df = f, d2 = u - sh, c2 = Math.cos(b), s2 = Math.sin(b); f = df * c2 - d2 * s2; u = sh + df * s2 + d2 * c2; }
-    else if (u < hip) { const w = clamp((hip - u) / (Ht * .08), 0, 1), b = -sd * swing * w, du = u - hip, c = Math.cos(b), s = Math.sin(b), nf = f * c - du * s; u = hip + f * s + du * c; f = nf; }
+    if (wa > 0 && (u > hip || Math.abs(x) > W * .4)) { const a = -sd * SCI.armA * wa, dx = x - sd * sx, du = u - sh, c = Math.cos(a), s = Math.sin(a); x = sd * sx + dx * c - du * s; u = sh + dx * s + du * c; const b = sit ? -1.42 * wa : sd * swing * .7 * wa, df = f, d2 = u - sh, c2 = Math.cos(b), s2 = Math.sin(b); f = df * c2 - d2 * s2; u = sh + df * s2 + d2 * c2; }
+    else if (u < hip) { const w = clamp((hip - u) / (Ht * .08), 0, 1), b = sit ? -1.45 * w : -sd * swing * w, du = u - hip, c = Math.cos(b), s = Math.sin(b), kn = -Ht * .27;
+      if (sit && du < kn) { const d = du - kn, b2 = b + 1.35, nf = f * c - kn * s - d * Math.sin(b2) + f * 0; u = hip + f * s + kn * c + d * Math.cos(b2); f = nf; } else { const nf = f * c - du * s; u = hip + f * s + du * c; f = nf; } }
     p.setXYZ(i, x, zc ? f : u, zc ? u : f); }
   p.needsUpdate = true;
 }
@@ -705,7 +876,10 @@ const HP = { cr: [0, -.2, 0, .3, .2, -1.25], gr: [.03, -.04, .03, .5, -.1, -1.57
 function placeHands() { for (const k of ['gr', 'gl']) { const [x, y, z, rx, ry, rz] = HP[k]; HANDS[k].position.set(x, y, z); HANDS[k].rotation.set(rx, ry, rz, 'YXZ'); } }
 placeHands();
 function sciUpdate(dt) {
-  SCI.g.visible = SCI.tp && PL.mode === 'foot'; vm.visible = !SCI.tp && PL.mode === 'foot'; if (!SCI.g.visible) return;
+  vm.visible = !SCI.tp && PL.mode === 'foot';
+  if (PL.mode === 'car') { if (SCI.g.parent !== carGroup || !SCI.sat) { carGroup.add(SCI.g); SCI.g.position.set(.38, -1.0, -.12); SCI.g.rotation.set(0, 0, 0); sciPose(0, 1); SCI.sat = true; } SCI.g.visible = camMode !== 1; return; }
+  if (SCI.sat) { SCI.sat = false; scene.add(SCI.g); sciPose(0); }
+  SCI.g.visible = SCI.tp; if (!SCI.g.visible) return;
   const p = plPos(); SCI.g.position.set(p.x, p.y - .9, p.z); SCI.g.rotation.y = PL.yaw + Math.PI; const sp = Math.hypot(PL.vx || 0, PL.vz || 0); sciPose(Math.sin(PL.bob * .9) * clamp(sp / 5, 0, 1) * .7);
 }
 function tpCamera() { const p = plPos().add(V3(0, .75, 0)), d = V3(0, 0, 1).applyEuler(new THREE.Euler(PL.pitch, PL.yaw, 0, 'YXZ')), right = V3(Math.cos(PL.yaw), 0, -Math.sin(PL.yaw)); const from = p.clone().addScaledVector(right, .5); let len = 3.4; const hit = world.castRay(new RAPIER.Ray(from, d), len, true, undefined, undefined, PL.col); if (hit) len = Math.max(.5, hit.timeOfImpact - .25); camera.position.copy(from).addScaledVector(d, len); camera.rotation.set(PL.pitch, PL.yaw, 0, 'YXZ'); }
@@ -752,7 +926,7 @@ function render(dt) {
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
