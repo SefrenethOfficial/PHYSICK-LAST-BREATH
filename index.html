@@ -110,7 +110,9 @@ const onLand = (x, z, m = 0, mz = m) => Math.max(Math.abs(x), Math.abs(z)) < HAL
 // ---- the county: countryside filling one island around the three built-up areas, with sea beyond the coast and a bay between Downtown and the beach
 const SEA_Y = -.35, CTY = { x0: -700, z0: -650, size: 2800, n: 280 }; let HWP = null;
 function shoreD(x, z) { return Math.min(x + 650, 2050 - x, z + 600, 1795 - z, Math.max(450 - x, 520 - z)) + (vnoise(x * .006 + 3, z * .006 + 1) - .5) * 90; } // roughly how far inland a point is; negative is out at sea
-function hwyNear(x, z) { if (!HWP) { HWP = []; for (const r of ROADS) if (r.kind === 'hwy') for (let i = 0; i < r.S.length; i += 8) HWP.push(r.S[i]); } let b = 1e18, q = null; for (const p of HWP) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < b) { b = d; q = p; } } return [Math.sqrt(b), q.h]; }
+function hwyNear(x, z) { if (!HWP) { HWP = []; for (const r of ROADS) if (r.kind === 'hwy') for (let i = 0; i < r.S.length; i += 8) HWP.push([r.S[i].x, r.S[i].z, r.S[i].h, 0]); RAIL.S.forEach((q, i) => { if (i % 2 === 0 && Math.max(Math.abs(q.x), Math.abs(q.z)) > HALF - 30 && !zoneAt(q.x, q.z)) HWP.push([q.x, q.z, q.gy, 1]); }); }
+  let b0 = 1e18, h0 = 0, b1 = 1e18, h1 = 0; for (const p of HWP) { const d = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (p[3]) { if (d < b1) { b1 = d; h1 = p[2]; } } else if (d < b0) { b0 = d; h0 = p[2]; } }
+  const d0 = Math.sqrt(b0), d1 = Math.sqrt(b1), w0 = 1 / ((d0 + 6) * (d0 + 6)), w1 = 1 / ((d1 + 6) * (d1 + 6)); return [Math.min(d0, d1), (h0 * w0 + h1 * w1) / (w0 + w1)]; } // nearest highway or railway, and the level the land should come to there
 function fieldAt(x, z) { // farmland: 0 none, 1 wheat, 2 ploughed, 3 crop, 4 pasture
   if (vnoise(x * .0028 + 40, z * .0028 + 70) < .5) return 0; const u = (x * .94 + z * .34) / 130, v = (-x * .34 + z * .94) / 95, fu = u - Math.floor(u), fv = v - Math.floor(v); if (Math.min(fu, 1 - fu) * 130 < 4 || Math.min(fv, 1 - fv) * 95 < 4) return 0;
   const r = h2(Math.floor(u) * 1.7 + 3, Math.floor(v) * 2.3 + 8); return r < .3 ? 1 : r < .5 ? 2 : r < .75 ? 3 : 4; }
@@ -177,10 +179,11 @@ const RD = {
 };
 // the elevated railway: one closed loop that leaves the slab and crosses the void on both sides
 const RAIL = { y: 19, S: [], len: 0, step: 0, stops: [], stations: [] };
-{ const pts = [[-150, 30], [-60, 20], [40, 22], [150, 5], [262, -22], [362, -95], [384, -205], [306, -306], [160, -332], [20, -266], [-120, -252], [-252, -205], [-342, -95], [-332, 28], [-250, 62]];
+{ // one loop round the island: Town (Boulevard, The Heights) -> north county -> Downtown -> the bay shore -> Vice Beach -> a bridge over the sea -> the west county -> Town
+  const pts = [[-250, 62], [-150, 30], [-60, 20], [40, 22], [150, 5], [262, -22], [362, -95], [384, -205], [306, -306], [160, -332], [20, -266], [-120, -252], [-190, -262], [-275, -295], [-320, -365], [-285, -440], [-160, -472], [0, -462], [200, -432], [450, -400], [720, -380], [1000, -335], [1250, -292], [1480, -292], [1690, -292], [1790, -205], [1805, 0], [1790, 205], [1700, 300], [1480, 335], [1200, 348], [900, 372], [640, 402], [450, 445], [352, 560], [332, 800], [345, 1100], [335, 1350], [325, 1620], [322, 1810], [290, 1930], [200, 2015], [60, 2038], [-100, 2036], [-235, 1995], [-315, 1890], [-332, 1700], [-342, 1500], [-380, 1250], [-420, 1000], [-420, 800], [-410, 600], [-380, 420], [-345, 250], [-305, 130]];
   const c = new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], 0, p[1])), true, 'centripetal'), len = c.getLength(), n = Math.round(len / 8), sp = c.getSpacedPoints(n); RAIL.len = len; RAIL.step = len / n;
-  for (let i = 0; i < n; i++) { const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); RAIL.S.push({ x: a.x, z: a.z, tx: dx / l, tz: dz / l, l }); }
-  for (const [x, z, name] of [[40, 22, 'BOULEVARD'], [20, -266, 'THE HEIGHTS']]) { let bi = 0, bd = 1e9; RAIL.S.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; bi = i; } }); RAIL.stations.push({ i: bi, name }); RAIL.stops.push(bi * RAIL.step + 15.2); } }
+  for (let i = 0; i < n; i++) { const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); RAIL.S.push({ x: a.x, z: a.z, tx: dx / l, tz: dz / l, l, y: 19, g: 0, gy: 3 + (vnoise(a.x * .004 + 7, a.z * .004 + 3) - .5) * 4 }); }
+  for (const [x, z, name] of [[40, 22, 'BOULEVARD'], [20, -266, 'THE HEIGHTS'], [1480, -292, 'DOWNTOWN'], [325, 1620, 'VICE BEACH'], [-420, 800, 'COUNTY HALT']]) { let bi = 0, bd = 1e9; RAIL.S.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; bi = i; } }); RAIL.stations.push({ i: bi, name }); RAIL.stops.push(bi * RAIL.step + 15.2); } }
 const RGRID = new Map(), RC = 20;
 for (const r of ROADS) for (const s of r.S) { const k = Math.floor(s.x / RC) + ',' + Math.floor(s.z / RC); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(s); }
 function nearRoad(x, z) { // distance to the nearest road edge, and that road sample
@@ -441,7 +444,13 @@ function house(F, o) { // a single-storey LS bungalow (two-storey on the hill): 
   if (o.parked) { const p = F.w(gx, 0, fz + 3.3); PARKED.push([p.x, p.z, F.yaw + (rnd() < .5 ? Math.PI : 0)]); }
 }
 // ---- the boulevard strip around the Avenue junction: shops, a gas station, apartments
-for (const st of RAIL.stations) { const q = RAIL.S[st.i], yaw = Math.atan2(q.tx, q.tz), px = q.x + Math.cos(yaw) * 6.5, pz = q.z - Math.sin(yaw) * 6.5; st.yaw = yaw; st.g = terrainH(px, pz); FOOT.push([px, pz, 21]); addPad(px, pz, yaw, 15, 38, st.g); } // keep the station plots clear and level
+for (const st of RAIL.stations) { const q = RAIL.S[st.i], yaw = Math.atan2(q.tx, q.tz), px = q.x + Math.cos(yaw) * 5, pz = q.z - Math.sin(yaw) * 5; st.yaw = yaw; st.g = terrainH(px, pz); if (Math.abs(px) < HALF && Math.abs(pz) < HALF) FOOT.push([px, pz, 27]); addPad(px, pz, yaw, 17, 52, st.g); } // keep the station plots clear and level
+{ // the track's height: on the ground through the county, raised only over the town's streets, over a highway and over water, with gentle ramps between
+  const S = RAIL.S, n = S.length, G = .04 * RAIL.step, req = S.map(q => { const g = terrainH(q.x, q.z); q.g = g; if (Math.abs(q.x) < HALF && Math.abs(q.z) < HALF) return 19; const nr = nearRoad(q.x, q.z); if (nr && nr.d < 24) return Math.max(g + .25, nr.s.h + 6.5); return g < 0 ? 6 : g + .25; });
+  for (const st of RAIL.stations) { let m = 0; for (let k = -8; k <= 8; k++) m = Math.max(m, req[(st.i + k + n) % n]); for (let k = -8; k <= 8; k++) req[(st.i + k + n) % n] = m; }
+  const y = req.slice(); for (let i = 0; i < 2 * n; i++) { const a = i % n, b = (i + 1) % n; y[b] = Math.max(y[b], y[a] - G); } for (let i = 2 * n; i > 0; i--) { const a = i % n, b = (i - 1) % n; y[b] = Math.max(y[b], y[a] - G); }
+  for (let p = 0; p < 4; p++) { const o = y.slice(); for (let i = 0; i < n; i++) y[i] = Math.max(S[i].g + .22, (o[(i + n - 1) % n] + 2 * o[i] + o[(i + 1) % n]) / 4); }
+  S.forEach((q, i) => { q.y = y[i]; q.el = y[i] - q.g > 1.2; }); for (const st of RAIL.stations) st.y = S[st.i].y; }
 const A = RD.A, SPAWN = { x: 0, y: 1, z: 0, yaw: 0, px: 0, pz: 0 };
 { // strip mall with a car park, north side: five units you can walk into
   const i = nearestI(A, -50, 55), F = site(A, i, northSide(A, i), 17, 46, 12, true), W = 46, D = 12, H = 4.6, fz = D / 2, U = W / 5, wall = 0xe6dcc6;
@@ -565,22 +574,36 @@ for (const r of ROADS) for (let i = 0; i < r.S.length - 1; i++) { const a = r.S[
   F.box(0, Y + .012, 0, .16, .02, l * .6, w > 10 ? 0xd9aa20 : 0xcfcabd);
   if (!far && !out && i % 7 === 3) { { const g = terrainH(mx, mz), H = h - .8 - g; if (H > 1.5) { const P = lotFrame(mx, g, mz, F.yaw); P.box(0, H / 2, 0, w + 3, H, 1.3, 0x8c877c, true); } } } }
 // ---- the viaduct: deck, parapets, rails and sleepers on T-shaped piers; over the void the piers drop away into the haze
-{ const inland = (x, z) => Math.abs(x) < 295 && Math.abs(z) < 295, atStation = i => RAIL.stations.some(st => { const d = Math.abs(i - st.i); return Math.min(d, RAIL.S.length - d) <= 2; });
-  RAIL.S.forEach((q, i) => { const yaw = Math.atan2(q.tx, q.tz), F = lotFrame(q.x + q.tx * q.l / 2, RAIL.y - 30, q.z + q.tz * q.l / 2, yaw), Y = 30;
-    F.box(0, Y - .3, 0, 4.6, .6, q.l + .3, 0x8f8b82, true); for (const e of [-1, 1]) { if (!(e > 0 && atStation(i))) F.box(e * 2.2, Y + .32, 0, .22, .64, q.l + .3, 0x9a968c, true); F.box(e * .72, Y + .08, 0, .09, .14, q.l + .2, 0x3a3b3e); }
-    for (let k = 0; k < 4; k++) F.box(0, Y + .02, -q.l / 2 + (k + .5) * q.l / 4, 2.4, .06, .28, 0x4a3f34);
-    if (i % 3) return; const land = inland(q.x, q.z); if (land) { const nr = nearRoad(q.x, q.z); if ((nr && nr.d < 1.3) || FOOT.some(f => Math.hypot(f[0] - q.x, f[1] - q.z) < f[2] + 1.2)) return; }
-    const g = land ? terrainH(q.x, q.z) : RAIL.y - 120, P = lotFrame(q.x, g, q.z, yaw), h = RAIL.y - .6 - g; P.box(0, h / 2 - .4, 0, 1.3, h - .8, 1.3, 0x8c877c, land); P.box(0, h - .4, 0, 4.6, .8, 1.6, 0x8c877c); });
-  for (const st of RAIL.stations) { const q = RAIL.S[st.i], F = lotFrame(q.x, st.g, q.z, st.yaw), Hr = RAIL.y - st.g, cc = 0x9a968c; // +z runs along the track, +x is the platform side
-    F.box(4.85, Hr - .2, 0, 5.1, .4, 32, cc, true); F.box(2.5, Hr + .01, 0, .3, .03, 32, 0xe0b020); for (const z of [-12, -4, 4, 12]) F.box(5.6, (Hr - .4) / 2, z, .8, Hr - .4, .8, 0x8c877c, true);
-    for (const z of [-11, 0, 11]) F.box(7.0, Hr + 1.5, z, .18, 3, .18, 0x4a4f55, true); F.box(5.3, Hr + 3.05, 0, 4.6, .14, 27, 0x4a4f55); F.box(7.32, Hr + .55, -2.6, .08, 1.1, 26.8, 0x4a4f55, true);
-    for (const z of [-6, 6]) { F.box(6.6, Hr + .25, z, .5, .5, 2.2, 0x8a6a48, true); F.box(6.85, Hr + .65, z, .08, .6, 2.2, 0x8a6a48); }
-    { const p = F.w(7.2, Hr + 2.3, 0), S2 = lotFrame(p.x, p.y, p.z, st.yaw - Math.PI / 2); signAt(S2, st.name, 0, 0, 0, 6, .8, '#1d3557', '#ffffff'); }
+{ // the track: one smooth ribbon (bed, rails, side walls where it is raised) with a collider per 8 m, sleepers as instances, piers under the raised parts
+  const S = RAIL.S, n = S.length, P = [], C = [], col = new THREE.Color(), atStation = i => RAIL.stations.some(st => { const d = Math.abs(i - st.i); return Math.min(d, n - d) <= 3; });
+  const fr = S.map((q, i) => { const p = S[(i + n - 1) % n], tx = q.tx + p.tx, tz = q.tz + p.tz, l = Math.hypot(tx, tz); return { x: q.x, y: q.y, z: q.z, rx: tz / l, rz: -tx / l }; });
+  const quad = (a, b, c, d, hex) => { P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); col.setHex(hex); for (let k = 0; k < 6; k++) C.push(col.r, col.g, col.b); };
+  const pt = (f, x, y) => [f.x + f.rx * x, f.y + y, f.z + f.rz * x], rib = (a, b, x0, x1, y0, y1, hex, bottom) => { quad(pt(a, x0, y1), pt(b, x0, y1), pt(b, x1, y1), pt(a, x1, y1), hex); quad(pt(a, x0, y0), pt(b, x0, y0), pt(b, x0, y1), pt(a, x0, y1), hex); quad(pt(a, x1, y1), pt(b, x1, y1), pt(b, x1, y0), pt(a, x1, y0), hex); if (bottom) quad(pt(a, x1, y0), pt(b, x1, y0), pt(b, x0, y0), pt(a, x0, y0), hex); };
+  const E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), sl = [];
+  S.forEach((q, i) => { const j = (i + 1) % n, a = fr[i], b = fr[j], el = q.el || S[j].el, w = el ? 2.3 : 2.7, yaw = Math.atan2(q.tx, q.tz), pitch = Math.atan2(b.y - a.y, q.l), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mz = (a.z + b.z) / 2;
+    rib(a, b, -w, w, -.6, 0, el ? 0x8f8b82 : 0x6e6a62, el); for (const e of [-1, 1]) { rib(a, b, e * .72 - .045, e * .72 + .045, 0, .09, 0x3a3b3e); if (el && !(e > 0 && atStation(i))) rib(a, b, e * 2.2 - .11, e * 2.2 + .11, 0, .64, 0x9a968c); }
+    Q.setFromEuler(E.set(-pitch, yaw, 0)); const rot = { x: Q.x, y: Q.y, z: Q.z, w: Q.w }; world.createCollider(RAPIER.ColliderDesc.cuboid(w, .3, q.l / 2 + .1).setTranslation(mx, my - .3, mz).setRotation(rot).setFriction(.9), cityRB);
+    if (el) for (const e of [-1, 1]) if (!(e > 0 && atStation(i))) world.createCollider(RAPIER.ColliderDesc.cuboid(.11, .32, q.l / 2 + .1).setTranslation(mx + a.rx * e * 2.2, my + .32, mz + a.rz * e * 2.2).setRotation(rot), cityRB);
+    for (let k = 0; k < 4; k++) { const t = (k + .5) / 4; sl.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + .03, a.z + (b.z - a.z) * t, Q.clone()]); }
+    if (i % 3 || q.y - q.g < 2.2) return; const nr = nearRoad(q.x, q.z); if ((nr && nr.d < nr.s.r.w / 2 + 1.6) || FOOT.some(f => Math.hypot(f[0] - q.x, f[1] - q.z) < f[2] + 1.2)) return;
+    const Pf = lotFrame(q.x, q.g, q.z, yaw), h = q.y - .6 - q.g; Pf.box(0, h / 2 - .4, 0, 1.3, h + .8, 1.3, 0x8c877c, true); Pf.box(0, h - .4, 0, 4.6, .8, 1.6, 0x8c877c); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; scene.add(m);
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, .07, .26), new THREE.MeshStandardMaterial({ color: 0x4a3f34, roughness: 1 }), sl.length), M4 = new THREE.Matrix4(), one = V3(1, 1, 1); sl.forEach((t, k) => im.setMatrixAt(k, M4.compose(V3(t[0], t[1], t[2]), t[3], one))); im.frustumCulled = false; scene.add(im);
+  for (const st of RAIL.stations) { const q = RAIL.S[st.i], F = lotFrame(q.x, st.g, q.z, st.yaw), T = st.y - st.g + .12, hi = T > 2, cc = 0x9a968c, L = 46; st.F = F; st.T = T; st.hi = hi; st.waiters = []; // +z runs along the track, +x is the platform side; the platform is level with the train floor
+    F.box(4.51, T - .2, 0, 5.78, .4, L, cc, true); F.box(2.05, T + .01, 0, .3, .03, L, 0xe0b020);
+    if (hi) for (const z of [-18, -9, 0, 9, 18]) F.box(5.6, (T - .4) / 2, z, .8, T - .4, .8, 0x8c877c, true); else F.box(4.55, (T - .4) / 2 - .3, 0, 5.7, T + .2, L, 0x8c877c, true);
+    for (const z of [-16, -5.5, 5.5, 16]) F.box(7.0, T + 1.5, z, .18, 3, .18, 0x4a4f55, true); F.box(5.3, T + 3.05, 0, 4.6, .14, L - 8, 0x4a4f55);
+    for (const z of [-10, 3]) { F.box(6.6, T + .25, z, .5, .5, 2.2, 0x8a6a48, true); F.box(6.85, T + .65, z, .08, .6, 2.2, 0x8a6a48); }
+    { const p = F.w(7.2, T + 2.3, 0), S2 = lotFrame(p.x, p.y, p.z, st.yaw - Math.PI / 2); signAt(S2, st.name, 0, 0, 0, 6, .8, '#1d3557', '#ffffff'); }
+    const W = (x, z) => { const p = F.w(x, 0, z); return [p.x, p.z]; };
+    if (!hi) { F.box(7.95, T / 4 - .2, 0, 1.1, T / 2 + .4, L, 0x8c877c, true); for (const e of [-1, 1]) F.box(4.55, T / 4 - .2, e * (L / 2 + .55), 5.7, T / 2 + .4, 1.1, 0x8c877c, true); st.way = [W(10.5, 0)]; continue; } // a low platform gets a step round it
+    F.box(7.32, T + .55, -4.75, .08, 1.1, 36.5, 0x4a4f55, true); F.box(7.32, T + .55, 19.5, .08, 1.1, 7, 0x4a4f55, true); for (const e of [-1, 1]) F.box(4.55, T + .55, e * 23, 5.7, 1.1, .08, 0x4a4f55, true);
     // stairs: open concrete treads in one or two flights with a landing, down the outside of the platform
-    const n = Math.ceil((Hr - .05) / .25), nA = n > 42 ? Math.ceil(n / 2) : n, rise = Hr / n; F.box(8.2, Hr - .1, 14.9, 1.7, .2, 2.2, cc, true); F.box(7.6, Hr - .1, 15.0, .9, .2, 2.0, cc, true); let z = 13.6, y = Hr;
-    F.box(8.2, Hr + .45, 16.06, 1.8, .9, .08, 0x4a4f55, true); F.box(9.1, Hr + .45, 14.95, .08, .9, 2.3, 0x4a4f55, true);
+    const n2 = Math.ceil((T - .05) / .25), nA = n2 > 42 ? Math.ceil(n2 / 2) : n2, rise = T / n2; F.box(8.2, T - .1, 14.9, 1.7, .2, 2.2, cc, true); F.box(7.6, T - .1, 15.0, .9, .2, 2.0, cc, true); let z = 13.6, y = T;
+    F.box(8.2, T + .45, 16.06, 1.8, .9, .08, 0x4a4f55, true); F.box(9.1, T + .45, 14.95, .08, .9, 2.3, 0x4a4f55, true);
     for (let k = 0; k < nA; k++) { y -= rise; F.box(8.2, y - .1, z, 1.6, .2, .4, cc, true); for (const e of [-1, 1]) F.box(8.2 + e * .83, y + .5, z, .06, .9, .4, 0x4a4f55, true); z -= .36; }
-    if (nA < n) { F.box(9.05, y - .1, z - .75, 3.4, .2, 1.9, cc, true); F.box(9.05, (y - .2) / 2, z - .75, .5, y - .2, .5, 0x8c877c, true); z += .2; for (let k = nA; k < n; k++) { y -= rise; F.box(9.9, y - .1, z, 1.6, .2, .4, cc, true); F.box(10.73, y + .5, z, .06, .9, .4, 0x4a4f55, true); z += .36; } F.box(10.75, y + 1.2, z - (n - nA) * .36 - 1.2, .08, .9, 2, 0x4a4f55, true); }
+    st.way = [W(6.4, 14.9), W(8.2, 14.9), W(8.2, z - .5)];
+    if (nA < n2) { F.box(9.05, y - .1, z - .75, 3.4, .2, 1.9, cc, true); F.box(9.05, (y - .2) / 2, z - .75, .5, y - .2, .5, 0x8c877c, true); st.way.push(W(9.9, z - .6)); z += .2; for (let k = nA; k < n2; k++) { y -= rise; F.box(9.9, y - .1, z, 1.6, .2, .4, cc, true); F.box(10.73, y + .5, z, .06, .9, .4, 0x4a4f55, true); z += .36; } F.box(10.75, y + 1.2, z - (n2 - nA) * .36 - 1.2, .08, .9, 2, 0x4a4f55, true); st.way.push(W(9.9, z + 1.5)); } else st.way.push(W(8.2, z - 2));
   }
 }
 // ---- farmsteads out in the county, set back from the highways
@@ -1026,16 +1049,19 @@ PL.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().se
 PL.col = world.createCollider(RAPIER.ColliderDesc.capsule(.55, .35).setFriction(0), PL.body); PL.held = null;
 PL.ctrl = world.createCharacterController(.02); PL.ctrl.enableAutostep(.7, .2, true); PL.ctrl.enableSnapToGround(.3); PL.ctrl.setApplyImpulsesToDynamicBodies(true); PL.ctrl.setMaxSlopeClimbAngle(.9);
 const plPos = () => { const t = PL.body.translation(); return V3(t.x, t.y, t.z); };
+const plSolid = c => { const b = c.parent(); if (!b) return true; if (PL.held && b.handle === PL.held.handle) return false; const n = b.userData && b.userData.npc; return !(n && n.rail && n.rail.path); }; // passengers on their way to a seat or the door brush past you instead of shoving
 function footStep(dt) {
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sy = Math.sin(PL.yaw), cy = Math.cos(PL.yaw);
   let dx = -sy * f + cy * r, dz = -cy * f - sy * r; const l = Math.hypot(dx, dz) || 1, sp = (f || r) ? (keys.ShiftLeft || keys.ShiftRight ? 7.5 : 4.3) : 0; dx *= sp / l; dz *= sp / l;
   PL.vx = lerp(PL.vx || 0, dx, 1 - Math.exp(-dt * (PL.grounded ? 14 : 3))); PL.vz = lerp(PL.vz || 0, dz, 1 - Math.exp(-dt * (PL.grounded ? 14 : 3)));
   PL.vy -= 24 * dt; if (PL.grounded && keys.Space) { PL.vy = 7.6; PL.grounded = false; }
-  PL.ctrl.computeColliderMovement(PL.col, { x: PL.vx * dt, y: PL.vy * dt, z: PL.vz * dt }, undefined, undefined, PL.held ? c => { const b = c.parent(); return !b || b.handle !== PL.held.handle; } : undefined); const m = PL.ctrl.computedMovement(); PL.grounded = PL.ctrl.computedGrounded(); if (PL.grounded && PL.vy < 0) PL.vy = -1;
-  const t = PL.body.translation(); let cx = 0, cz = 0;
-  if (PL.grounded) { _ray.origin.x = t.x; _ray.origin.y = t.y; _ray.origin.z = t.z; _ray.dir.x = 0; _ray.dir.y = -1; _ray.dir.z = 0; const h = world.castRay(_ray, 1.3, true, undefined, undefined, PL.col), b = h && h.collider.parent(); if (b && b.userData && b.userData.train) { const v = b.linvel(), w = b.angvel(), o = b.translation(); cx = (v.x + w.y * (t.z - o.z)) * dt; cz = (v.z - w.y * (t.x - o.x)) * dt; } } // carried by the train floor
+  PL.ctrl.computeColliderMovement(PL.col, { x: PL.vx * dt, y: PL.vy * dt, z: PL.vz * dt }, undefined, undefined, plSolid); const m = PL.ctrl.computedMovement(); PL.grounded = PL.ctrl.computedGrounded(); if (PL.grounded && PL.vy < 0) PL.vy = -1;
+  const t = PL.body.translation(); let cx = 0, cz = 0, cy2 = 0, mx = m.x, mz = m.z;
+  let my = m.y; { const want = Math.hypot(PL.vx, PL.vz) * dt; if (want > 1e-4 && PL.grounded && Math.hypot(mx, mz) < want * .2) { PL.ctrl.computeColliderMovement(PL.col, { x: PL.vx * dt, y: .03, z: PL.vz * dt }, undefined, undefined, plSolid); const m2 = PL.ctrl.computedMovement(); if (Math.hypot(m2.x, m2.z) > Math.hypot(mx, mz) + 1e-5) { mx = m2.x; mz = m2.z; my = m2.y; } } } // caught on the seam between two level floors (a platform and the train): lift a hair and walk on; real walls still stop you
+  if (!PL.grounded && (PL.trainT = (PL.trainT || 0) - dt) < 0) PL.onTrain = false;
+  if (PL.grounded) { _ray.origin.x = t.x; _ray.origin.y = t.y; _ray.origin.z = t.z; _ray.dir.x = 0; _ray.dir.y = -1; _ray.dir.z = 0; const h = world.castRay(_ray, 1.3, true, undefined, undefined, PL.col), b = h && h.collider.parent(); PL.onTrain = !!(b && b.userData && b.userData.train); if (PL.onTrain) { PL.trainT = .4; const v = b.linvel(), w = b.angvel(), o = b.translation(); cx = (v.x + w.y * (t.z - o.z)) * dt; cz = (v.z - w.y * (t.x - o.x)) * dt; cy2 = Math.max(0, v.y) * dt; } } // carried by the train floor
   if (t.y < -70) { PL.body.setTranslation({ x: SPAWN.px, y: terrainH(SPAWN.px, SPAWN.pz) + 1.2, z: SPAWN.pz }, true); PL.vy = 0; return; }
-  PL.body.setNextKinematicTranslation({ x: t.x + m.x + cx, y: t.y + m.y, z: t.z + m.z + cz }); PL.bob += Math.hypot(m.x, m.z) * 2.2;
+  PL.body.setNextKinematicTranslation({ x: t.x + mx + cx, y: t.y + my + cy2, z: t.z + mz + cz }); PL.bob += Math.hypot(mx, mz) * 2.2;
 }
 function toggleCar() {
   const c = car.body.translation(), rot = car.body.rotation(), q = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
@@ -1140,7 +1166,7 @@ function makeCitizen() { const C = CITS[Math.random() * CITS.length | 0], model 
   C.J.forEach((j, i) => { const par = j[1], pp = par < 0 ? [0, 0, 0] : C.J[par][2]; bones[i].position.set(j[2][0] - pp[0], j[2][1] - pp[1], j[2][2] - pp[2]); if (par < 0) model.add(bones[i]); else bones[par].add(bones[i]); });
   model.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); C.geos.forEach((g, i) => { const m = new THREE.SkinnedMesh(g, C.mats[i]); m.bind(skel, new THREE.Matrix4()); model.add(m); }); model.userData = { armDown: C.armDown, skel }; return model; }
 // ---- people
-const NPCS = [], NPC_N = 20, TUNE = { armDown: .5, armSign: 1, kneeSign: 1, legSign: 1, face: 0 };
+const NPCS = [], NPC_N = 20, TUNE = { sit: -1.45, sitK: 1.45, armDown: .5, armSign: 1, kneeSign: 1, legSign: 1, face: 0 };
 const _ax = V3(), _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion();
 function rotC(bone, ax, ay, az, ang, charQ) { if (!bone) return; _ax.set(ax, ay, az).applyQuaternion(charQ); bone.parent.getWorldQuaternion(_pq); _ax.applyQuaternion(_pq.invert()); bone.quaternion.premultiply(_rq.setFromAxisAngle(_ax, ang)); }
 function spawnNPC(x, z, sp) {
@@ -1153,7 +1179,7 @@ function spawnNPC(x, z, sp) {
   n.tgtSp = sp; rb.userData = { npc: n }; NPCS.push(n); return n;
 }
 function alarm(p, r) { for (const n of NPCS) if (!n.dead && !n.cop && n.pos().distanceTo(p) < r) { n.fleeT = 8 + Math.random() * 5; n.tgt = null; } }
-function hurtNPC(n, dmg, point, dir, force, melee, part) {
+function hurtNPC(n, dmg, point, dir, force, melee, part) { if (n.rail) railRelease(n);
   blood(point, dir, n.dead ? 8 : dmg > 150 ? 30 : 18); if (melee) playOnce('punch', .7);
   if (n.dead) { ragPush(n, part, dir, force * .6, point); return; }
   n.hp -= dmg; alarm(n.pos(), 30); crime(n.cop ? 15 : 10, n.pos(), !!n.cop);
@@ -1195,25 +1221,27 @@ function ragSync(n) {
   for (const p of n.parts) { const t = p.rb.translation(), r = p.rb.rotation(); _rq2.set(r.x, r.y, r.z, r.w); _rp.copy(p.relP).applyQuaternion(_rq2).add(_ax.set(t.x, t.y, t.z)); _rq2.multiply(p.relQ);
     _m4.compose(_rp, _rq2, p.scl); p.bone.parent.updateWorldMatrix(true, false); _m4b.copy(p.bone.parent.matrixWorld).invert().multiply(_m4).decompose(p.bone.position, p.bone.quaternion, p.bone.scale); }
 }
-function killNPC(n, dir, force, point) {
+function killNPC(n, dir, force, point) { if (n.rail) railRelease(n);
   n.dead = true; n.deadT = 0; { const p = n.pos(); crime(n.cop ? 45 : 18, p, !!n.cop, n); dropCash(p.x, p.z, n.cop ? 40 + n.cop * 30 + Math.random() * 60 : 5 + Math.random() * 55); } const lv = n.rb.linvel(), k = force * .55 / 75; makeRagdoll(n, { x: lv.x + dir.x * k, y: lv.y + k * .3, z: lv.z + dir.z * k });
   ragPush(n, null, dir, force * .45, point);
   setTimeout(() => playOnce('bodyfall', .6), 350);
   const dead = NPCS.filter(k => k.dead && !k.gone); if (dead.length > 10) removeNPC(dead[0]);
-  setTimeout(() => { if (NPCS.filter(k => !k.dead && !k.cop).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1], s[2]); } }, 5000);
+  setTimeout(() => { if (NPCS.filter(k => !k.dead && !k.cop && !k.rail && !k.extra).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1], s[2]); } }, 5000);
 }
 function removeNPC(n) { n.gone = true; scene.remove(n.g); if (n.model.userData.skel) n.model.userData.skel.dispose(); if (n.parts) for (const p of n.parts) world.removeRigidBody(p.rb); else world.removeRigidBody(n.rb); NPCS.splice(NPCS.indexOf(n), 1); }
 function npcUpdate(dt) {
   const pp = PL.mode === 'foot' ? plPos() : (() => { const t = car.body.translation(); return V3(t.x, t.y, t.z); })();
   for (const n of NPCS) {
     const t = n.rb.translation(), lv = n.rb.linvel(); let speed = 0;
-    if (!n.dead) {
+    if (!n.dead && n.rail) { n.g.position.set(t.x, t.y, t.z); n.g.quaternion.setFromAxisAngle(V3(0, 1, 0), n.yaw); speed = n.rail.walk ? 1.4 : 0; n.phase += speed * dt * 2.6; n.g.visible = n.g.position.distanceTo(camera.getWorldPosition(_ax)) < 320; }
+    else if (!n.dead) {
       let vx = 0, vz = 0; n.fleeT -= dt;
       if (n.cop) { const v = copBrain(n, t, pp, dt); vx = v[0]; vz = v[1]; }
       else if (n.fleeT > 0) { let dx = t.x - pp.x, dz = t.z - pp.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (!onLand(t.x + dx * 14, t.z + dz * 14, 4)) { dx = -dx; dz = -dz; } vx = dx * 5.2; vz = dz * 5.2; }
+      else if (n.way) { const g = n.way[0], dx = g[0] - t.x, dz = g[1] - t.z, l = Math.hypot(dx, dz); if (l < .6) { n.way.shift(); if (!n.way.length) n.way = null; } else { vx = dx / l * 1.4; vz = dz / l * 1.4; } } // off the train: along the platform and down the stairs
       else if (n.idleT > 0) n.idleT -= dt;
       else { if (!n.tgt) n.tgt = nextSpot(n); const dx = n.tgt[0] - t.x, dz = n.tgt[1] - t.z, l = Math.hypot(dx, dz); if (l < 1.5) { n.tgt = null; n.idleT = Math.random() * 4; } else { vx = dx / l * 1.35; vz = dz / l * 1.35; } }
-      const want = Math.hypot(vx, vz); speed = Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.walkDir = -(n.walkDir || 1); n.tgt = nextSpot(n); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
+      const want = Math.hypot(vx, vz); speed = Math.hypot(lv.x, lv.z); if (want > .1 && speed < want * .25) { n.stuckT += dt; if (n.stuckT > 1.2) { n.way = null; n.walkDir = -(n.walkDir || 1); n.tgt = nextSpot(n); n.stuckT = 0; if (n.fleeT > 0) { n.fleeT = 0; n.idleT = 0; } } } else n.stuckT = 0;
       n.rb.setLinvel({ x: lerp(lv.x, vx, .2), y: lv.y, z: lerp(lv.z, vz, .2) }, true);
       if (want > .1) { const y = Math.atan2(vx, vz) + TUNE.face; n.yaw += Math.atan2(Math.sin(y - n.yaw), Math.cos(y - n.yaw)) * Math.min(1, dt * 8); }
       n.g.position.set(t.x, t.y, t.z); n.g.quaternion.setFromAxisAngle(V3(0, 1, 0), n.yaw); n.phase += speed * dt * 2.6;
@@ -1230,6 +1258,7 @@ function npcUpdate(dt) {
     rotC(B.arR, 0, 0, 1, TUNE.armSign * n.model.userData.armDown * (1 - k * .6), q); rotC(B.arL, 0, 0, 1, -TUNE.armSign * n.model.userData.armDown * (1 - k * .6), q);
     rotC(B.arR, 1, 0, 0, -TUNE.legSign * s * amp * .8 + k * L[4], q); rotC(B.arL, 1, 0, 0, TUNE.legSign * s * amp * .8 + k * L[5], q);
     rotC(B.elR, 1, 0, 0, -(run ? .9 : .25) * (n.dead ? 0 : 1), q); rotC(B.elL, 1, 0, 0, -(run ? .9 : .25) * (n.dead ? 0 : 1), q);
+    if (n.rail && n.rail.sit && !n.rail.path && !n.dead) { for (const b of [B.thR, B.thL]) rotC(b, 1, 0, 0, TUNE.legSign * TUNE.sit, q); for (const b of [B.knR, B.knL]) rotC(b, 1, 0, 0, TUNE.kneeSign * TUNE.sitK, q); }
     if (run) rotC(B.sp, 1, 0, 0, .25, q); if (n.dead) rotC(B.hd, 1, 0, 0, L[0] * .5, q);
   }
 }
@@ -1304,8 +1333,8 @@ function coronasUpdate(dt) {
   { if (carPool.parent !== carGroup) carGroup.add(carPool); carPool.position.set(0, -.42, 7.2); const q = carGroup.quaternion, p = carGroup.position, f = _v.set(0, 0, 1).applyQuaternion(q), hl = car.headlights, tl = car.taillights[0];
     hl.forEach((m, k) => { if (k > 1) return; _p.copy(m.position).applyQuaternion(q).add(p).addScaledVector(f, .12); setDyn(CORO.carI[k], _p.x, _p.y, _p.z, f.x, f.y, f.z, cam, m.parent ? 1 : 0); });
     for (const k of [0, 1]) { _p.set(k ? .55 : -.55, tl ? tl.position.y : .3, tl ? tl.position.z : -2.4).applyQuaternion(q).add(p).addScaledVector(f, -.12); setDyn(CORO.carI[2 + k], _p.x, _p.y, _p.z, -f.x, -f.y, -f.z, cam, tl && tl.parent ? (car.brake > .1 || car.hb ? 1.5 : .55) : 0); } }
-  { const a = TRAIN.cars[0], b = TRAIN.cars[2], fa = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); for (const k of [0, 1]) { const e = k ? .9 : -.9; setDyn(CORO.trainI[k], a.x + fa.x * 7.35 + fa.z * e, RAIL.y + 1.5, a.z + fa.z * 7.35 - fa.x * e, fa.x, 0, fa.z, cam, 1); }
-    const fb = _v.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)); for (const k of [0, 1]) { const e = k ? .9 : -.9; setDyn(CORO.trainI[2 + k], b.x - fb.x * 7.35 + fb.z * e, RAIL.y + 1.5, b.z - fb.z * 7.35 - fb.x * e, -fb.x, 0, -fb.z, cam, .8); } }
+  { const a = TRAIN.cars[0], b = TRAIN.cars[2], fa = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); for (const k of [0, 1]) { const e = k ? .9 : -.9; setDyn(CORO.trainI[k], a.x + fa.x * 7.35 + fa.z * e, a.y + 1.5, a.z + fa.z * 7.35 - fa.x * e, fa.x, 0, fa.z, cam, 1); }
+    const fb = _v.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)); for (const k of [0, 1]) { const e = k ? .9 : -.9; setDyn(CORO.trainI[2 + k], b.x - fb.x * 7.35 + fb.z * e, b.y + 1.5, b.z - fb.z * 7.35 - fb.x * e, -fb.x, 0, -fb.z, cam, .8); } }
   // traffic
   let i = CORO.dynStart; for (const c of TRAF) { if (c.mode !== 'drive' || i + 4 > CORO.max) continue; const t = c.rb.translation(), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), hx = c.half[0] - .3, hz = c.half[1] + .1;
     for (const [sx, sz, sg] of [[1, 1, 1], [-1, 1, 1], [1, -1, -1], [-1, -1, -1]]) { const lx = sx * hx, lz = sz * hz; CORO.size[i] = sg > 0 ? 1.4 : 1.0; CORO.col.set(sg > 0 ? [1, .93, .78] : [1, .1, .05], i * 3); setDyn(i, t.x + lx * cy + lz * sy, t.y + .3, t.z - lx * sy + lz * cy, sy * sg, 0, cy * sg, cam, sg > 0 ? 1 : (c.v < 1 ? 1.4 : .55)); i++; } }
@@ -1450,6 +1479,7 @@ function hudUpdate(dt) {
   const sx = (x, z) => R + ((x - hp.x) * -fz + (z - hp.z) * fx) * k, sy = (x, z) => R - ((x - hp.x) * fx + (z - hp.z) * fz) * k;
   g.clearRect(0, 0, 200, 200); g.fillStyle = isSea(hp.x, hp.z) ? 'rgba(40,84,110,.8)' : 'rgba(74,92,62,.8)'; g.fillRect(0, 0, 200, 200); g.lineCap = 'round'; g.lineJoin = 'round';
   for (const r of ROADS) { g.strokeStyle = r.kind === 'hwy' || r.kind === 'main' ? '#c9c9c9' : '#a2a2a2'; g.lineWidth = Math.max(3, r.w * k * 1.1); let open = false; g.beginPath(); for (let i = 0; i < r.S.length; i += 3) { const s = r.S[i]; if (Math.abs(s.x - hp.x) > RNG * 1.5 || Math.abs(s.z - hp.z) > RNG * 1.5) { open = false; continue; } if (open) g.lineTo(sx(s.x, s.z), sy(s.x, s.z)); else { g.moveTo(sx(s.x, s.z), sy(s.x, s.z)); open = true; } } g.stroke(); }
+  g.strokeStyle = '#e06aa0'; g.lineWidth = 2.5; { let open = false; g.beginPath(); for (let i = 0; i <= RAIL.S.length; i += 2) { const q = RAIL.S[i % RAIL.S.length]; if (Math.abs(q.x - hp.x) > RNG * 1.5 || Math.abs(q.z - hp.z) > RNG * 1.5) { open = false; continue; } if (open) g.lineTo(sx(q.x, q.z), sy(q.x, q.z)); else { g.moveTo(sx(q.x, q.z), sy(q.x, q.z)); open = true; } } g.stroke(); }
   const blip = (x, z, col, sz) => { let px = sx(x, z) - R, py = sy(x, z) - R; const l = Math.hypot(px, py); if (l > R - 8) { px *= (R - 8) / l; py *= (R - 8) / l; } g.fillStyle = '#000'; g.fillRect(R + px - sz / 2 - 1.5, R + py - sz / 2 - 1.5, sz + 3, sz + 3); g.fillStyle = col; g.fillRect(R + px - sz / 2, R + py - sz / 2, sz, sz); };
   for (const c of CASH) if (Math.hypot(c.m.position.x - hp.x, c.m.position.z - hp.z) < RNG) blip(c.m.position.x, c.m.position.z, '#3fd45a', 4);
   const bl = (performance.now() / 300 | 0) % 2 ? '#3a6cff' : '#ff3030'; for (const n of NPCS) if (n.cop && !n.dead) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) < RNG * 2) blip(t.x, t.z, bl, 6); } for (const c of TRAF) if (c.cop) { const t = c.rb.translation(); blip(t.x, t.z, bl, 9); }
@@ -1473,7 +1503,7 @@ function wantedUpdate(dt) {
   hudUpdate(dt);
 }
 function trafficUpdate(dt) { // slow housekeeping, once a frame: clear old wrecks far from the player and keep the streets stocked
-  FOLLOW.t += dt; if (FOLLOW.t > 1) { FOLLOW.t = 0; const hp = herePos(); for (const n of [...NPCS]) if (!n.dead && !n.parts) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 420) { removeNPC(n); if (!n.cop) { const sp = randSpot(); spawnNPC(sp[0], sp[1], sp[2]); } } } for (const c of [...TRAF]) if (c.mode === 'drive') { const t = c.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 520) removeTCar(c); } } // people and traffic follow you from area to area
+  FOLLOW.t += dt; if (FOLLOW.t > 1) { FOLLOW.t = 0; const hp = herePos(); for (const n of [...NPCS]) if (!n.dead && !n.parts && !n.rail) { const t = n.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > (n.extra ? 170 : 420)) { removeNPC(n); if (!n.cop && !n.extra) { const sp = randSpot(); spawnNPC(sp[0], sp[1], sp[2]); } } } for (const c of [...TRAF]) if (c.mode === 'drive') { const t = c.rb.translation(); if (Math.hypot(t.x - hp.x, t.z - hp.z) > 520) removeTCar(c); } } // people and traffic follow you from area to area
   const pp = PL.mode === 'foot' ? plPos() : car.body.translation(); let driving = 0, free = 0;
   for (let n = TRAF.length - 1; n >= 0; n--) { const c = TRAF[n]; if (c.mode === 'drive') driving++; else if (c.mode === 'free') { free++; c.freeT += dt; const t = c.rb.translation(); if (t.y < -30 || (c.freeT > 25 && Math.hypot(t.x - pp.x, t.z - pp.z) > 70)) removeTCar(c); } }
   if (free > 8) { const old = TRAF.filter(c => c.mode === 'free').sort((a, b) => b.freeT - a.freeT)[0]; if (old) removeTCar(old); }
@@ -1519,23 +1549,61 @@ const LPOOL = []; for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0
 function lightsUpdate() { if (lpoolT++ % 12) return; const c = camera.getWorldPosition(_v); for (const s of LSPOTS) s[3] = (s[0] - c.x) ** 2 + (s[1] - c.y) ** 2 * 4 + (s[2] - c.z) ** 2; LSPOTS.sort((a, b) => a[3] - b[3]);
   LPOOL.forEach((l, i) => { const s = LSPOTS[i]; if (s && s[3] < 900) { l.position.set(s[0], s[1], s[2]); l.intensity = 11; } else l.intensity = 0; }); }
 // ============================================================ the train: three hollow cars you can walk into, running the loop and stopping at both stations
-const TRAIN = { s: RAIL.stops[0] - 60, v: 0, wait: 0, go: 0, vmax: 17, cars: [] };
-{ const SV = 0xb4b9bf, DK = 0x1c262e, P = [], C = [], doors = [-4.5, 0, 4.5], segs = [[-7.2, -5.25], [-3.75, -.75], [.75, 3.75], [5.25, 7.2]], box = (x, y, z, sx, sy, sz, col, solid) => { P.push([UB, x, y, z, sx, sy, sz, col]); if (solid) C.push([x, y, z, sx / 2, sy / 2, sz / 2]); };
-  box(0, -1.4, 0, 2.9, .2, 14.4, 0x6f747a, true); box(0, 1.5, 0, 2.9, .2, 14.4, 0x8c9299, true); box(0, 1.66, 0, 2.5, .14, 13.6, 0x7d838a);
+const TRAIN = { s: RAIL.stops[0] - 60, v: 0, wait: 0, go: 0, vmax: 24, cars: [], door: 0, hold: 0, at: -1 }, RIDE = { list: [], cond: null, spawned: -1 }, DOORZ = [-4.5, 0, 4.5];
+{ const SV = 0xb4b9bf, DK = 0x1c262e, DR = 0x9aa0a7, P = [], C = [], segs = [[-7.2, -5.4], [-3.6, -.9], [.9, 3.6], [5.4, 7.2]], box = (x, y, z, sx, sy, sz, col, solid) => { P.push([UB, x, y, z, sx, sy, sz, col]); if (solid) C.push([x, y, z, sx / 2, sy / 2, sz / 2]); };
+  box(0, -1.4, 0, 2.9, .2, 14.4, 0x6f747a); C.push([0, -1.4, 0, 1.6, .1, 7.2]); box(0, 1.5, 0, 2.9, .2, 14.4, 0x8c9299, true); box(0, 1.66, 0, 2.5, .14, 13.6, 0x7d838a); // the floor you stand on reaches out to the platform edge, so there is no gap to catch a foot in
   for (const e of [-1, 1]) { for (const [a, b] of segs) { box(e * 1.39, .05, (a + b) / 2, .12, 2.7, b - a, SV, true); box(e * 1.46, .5, (a + b) / 2, .03, .95, b - a - .3, DK); box(e * 1.46, -.55, (a + b) / 2, .03, .28, b - a, 0xc0392b); if (b - a > 2.5) box(e * 1.05, -.95, (a + b) / 2, .5, .5, b - a - .2, 0x2f5f8a, true); }
-    for (const z of doors) box(e * 1.39, 1.25, z, .12, .3, 1.5, SV); }
+    for (const z of DOORZ) box(e * 1.39, 1.25, z, .12, .3, 1.8, SV); }
+  for (const z of DOORZ) { box(-1.39, -.1, z, .1, 2.4, 1.8, DR, true); box(-1.45, .45, z, .03, .9, 1.3, DK); } // the far side's doors stay shut: platforms are always on the right
   for (const e of [-1, 1]) { box(0, .05, e * 7.14, 2.9, 2.7, .12, SV, true); box(0, .5, e * 7.22, 2.3, 1.0, .03, DK); box(0, -.75, e * 7.22, 2.9, .3, .03, 0xc0392b); }
   for (const z of [-5.5, -1.8, 1.8, 5.5]) box(0, 1.38, z, .5, .05, 1.2, 0xfff0c8);
-  const geo = partsGeo(P, true), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .45, envMap: ENVMAP, side: THREE.DoubleSide });
-  for (let k = 0; k < 3; k++) { const g = new THREE.Mesh(geo, mat); g.castShadow = true; scene.add(g); const rb = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, RAIL.y + 1.42, 0)); for (const [x, y, z, hx, hy, hz] of C) world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.9), rb); rb.userData = { train: true }; TRAIN.cars.push({ g, rb, x: 0, z: 0, yaw: 0 }); } }
-function railAt(d, out) { d = ((d % RAIL.len) + RAIL.len) % RAIL.len; const f = d / RAIL.step, i = Math.min(RAIL.S.length - 1, Math.floor(f)), t = f - i, a = RAIL.S[i], b = RAIL.S[(i + 1) % RAIL.S.length]; out.x = a.x + a.tx * a.l * t; out.z = a.z + a.tz * a.l * t; const ya = Math.atan2(a.tx, a.tz), yb = Math.atan2(b.tx, b.tz); out.yaw = ya + Math.atan2(Math.sin(yb - ya), Math.cos(yb - ya)) * t; }
+  const geo = partsGeo(P, true), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .45, envMap: ENVMAP, side: THREE.DoubleSide }), doorGeo = partsGeo([[UB, 0, 0, 0, .08, 2.4, 1.8, DR], [UB, .045, .55, 0, .03, .9, 1.3, DK], [UB, .045, -.45, 0, .03, .28, 1.8, 0xc0392b]], true);
+  for (let k = 0; k < 3; k++) { const g = new THREE.Mesh(geo, mat); g.castShadow = true; scene.add(g); const rb = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, RAIL.y + 1.42, 0)); for (const [x, y, z, hx, hy, hz] of C) world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.9), rb); rb.userData = { train: true };
+    const doors = DOORZ.map(z => { const m = new THREE.Mesh(doorGeo, mat); m.position.set(1.43, -.1, z); g.add(m); return m; }), dcol = DOORZ.map(z => world.createCollider(RAPIER.ColliderDesc.cuboid(.06, 1.2, .9).setTranslation(1.39, -.1, z), rb)), slots = [];
+    for (const m of [-2.25, 2.25]) for (const e of [-1, 1]) for (const dz of [-.65, .65]) slots.push({ lx: e, lz: m + dz, face: -e * Math.PI / 2, sit: true, used: null }); for (const z of DOORZ) slots.push({ lx: -.75, lz: z, face: Math.PI / 2, sit: false, used: null });
+    TRAIN.cars.push({ g, rb, doors, dcol, slots, shut: true, x: 0, y: RAIL.y, z: 0, yaw: 0, pitch: 0, p: V3(), q: new THREE.Quaternion() }); } }
+function railAt(d, out) { d = ((d % RAIL.len) + RAIL.len) % RAIL.len; const f = d / RAIL.step, i = Math.min(RAIL.S.length - 1, Math.floor(f)), t = f - i, a = RAIL.S[i], b = RAIL.S[(i + 1) % RAIL.S.length]; out.x = a.x + a.tx * a.l * t; out.z = a.z + a.tz * a.l * t; out.y = a.y + (b.y - a.y) * t; out.pitch = Math.atan2(b.y - a.y, a.l); const ya = Math.atan2(a.tx, a.tz), yb = Math.atan2(b.tx, b.tz); out.yaw = ya + Math.atan2(Math.sin(yb - ya), Math.cos(yb - ya)) * t; }
+const _rE = new THREE.Euler(0, 0, 0, 'YXZ'), _rQ = new THREE.Quaternion(), _rV = new THREE.Vector3(), _ra = {};
+const toCar = (c, x, y, z) => _rV.set(x - c.p.x, y - c.p.y, z - c.p.z).applyQuaternion(_rQ.copy(c.q).invert());
+const nice = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+function trainMsg(t) { $('hveh').textContent = t; $('hveh').style.opacity = 1; HUDS.vehT = 4.5; }
+function playerInDoor() { if (PL.mode !== 'foot') return false; const t = PL.body.translation(); for (const c of TRAIN.cars) { const l = toCar(c, t.x, t.y, t.z); if (l.x > .95 && l.x < 2.0 && Math.abs(l.y) < 1.6 && DOORZ.some(z => Math.abs(l.z - z) < 1.05)) return true; } return false; }
+// ---- passengers and the conductor: real pedestrians, carried rigidly by the train while they ride. Shoot one and they become an ordinary pedestrian again, wherever they are
+function mkRider(x, z, tint) { const n = spawnNPC(x, z, null); n.rb.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); n.idleT = 0; if (tint !== undefined) { const c = new THREE.Color(tint); n.model.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.lerp(c, .8); } }); } RIDE.list.push(n); return n; }
+function seatRider(n, k, slot, stops) { slot.used = n; n.rail = { car: k, slot, lx: slot.lx, lz: slot.lz, face: slot.face, sit: slot.sit, stops, path: null, delay: 0 }; }
+function railRelease(n) { const r = n.rail; if (!r) return; if (r.slot) r.slot.used = null; if (r.st) r.st.waiters.splice(r.st.waiters.indexOf(n), 1); const i = RIDE.list.indexOf(n); if (i >= 0) RIDE.list.splice(i, 1); if (RIDE.cond === n) RIDE.cond = null; n.rail = null; n.extra = true; n.g.visible = true; n.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); }
+function freeSlot(k) { const f = TRAIN.cars[k].slots.filter(s => !s.used); return f.length ? f[Math.random() * f.length | 0] : null; }
+function mkConductor() { const k = 0, n = mkRider(0, 0, 0x1a2540), cap = new THREE.Mesh(partsGeo([[UB, 0, 0, 0, .25, .1, .27, 0x141c30], [UB, 0, -.04, .16, .22, .03, .12, 0x0c0c10], [UB, 0, .01, .137, .08, .05, .01, 0xd9b84a]], true), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 })); cap.position.set(0, .84, .03); n.g.add(cap);
+  n.rail = { car: k, slot: null, lx: -.55, lz: 6.2, face: Math.PI, sit: false, stops: 1e9, path: null, delay: 0, cond: true }; RIDE.cond = n; return n; }
+for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) seatRider(mkRider(0, 0), k, freeSlot(k), 1 + (Math.random() * 4 | 0)); mkConductor();
+function arrived(k) { const st = RAIL.stations[k]; if (PL.onTrain) trainMsg(nice(st.name)); let dly = .8;
+  for (const n of RIDE.list) { const r = n.rail; if (r.cond) { r.path = [[0, 5.9], [.8, 3.1]]; r.endFace = Math.PI / 2; continue; } if (r.st || --r.stops > 0) continue; // getting off: seat -> aisle -> door -> platform
+    const zd = DOORZ.reduce((a, b) => Math.abs(b - r.lz) < Math.abs(a - r.lz) ? b : a); if (r.slot) r.slot.used = null; r.slot = null; r.sit = false; r.delay = dly; dly += .7; r.path = [[0, r.lz], [0, zd], [2.7, zd], [3.4 + Math.random() * 2.2, zd + Math.random() * 3 - 1.5]]; r.out = st; }
+  dly += 1.2; for (const n of [...st.waiters]) { const r = n.rail, t = n.rb.translation(); let best = null; TRAIN.cars.forEach((c, ci) => { const l = toCar(c, t.x, t.y, t.z); for (const zd of DOORZ) { const d = Math.abs(l.z - zd); if (!best || d < best.d) best = { d, ci, zd, lx: l.x, lz: l.z }; } }); const slot = freeSlot(best.ci); if (!slot) continue; // getting on: platform -> door -> aisle -> seat
+    st.waiters.splice(st.waiters.indexOf(n), 1); r.st = null; slot.used = n; Object.assign(r, { car: best.ci, slot, lx: best.lx, lz: best.lz, sit: false, stops: 1 + (Math.random() * 4 | 0), delay: dly, path: [[2.7, best.zd], [0, best.zd], [0, slot.lz], [slot.lx, slot.lz]], endFace: slot.face, endSit: slot.sit }); dly += .8; } }
+function departed(k) { for (const n of [...RIDE.list]) { const r = n.rail; if (r.car < 0 || r.cond || !(r.path || r.delay > 0)) continue; const c = TRAIN.cars[r.car]; r.delay = 0; // anyone still on their way when the doors shut
+    if (r.out && r.lx > 1.3) { const v = _rV.set(r.lx, -.35, r.lz).applyQuaternion(c.q).add(c.p); n.rb.setTranslation({ x: v.x, y: v.y, z: v.z }, true); railRelease(n); n.tgt = null; n.tgtSp = null; continue; } r.path = null; if (r.out) { r.out = null; r.stops = 1; continue; } r.lx = r.slot.lx; r.lz = r.slot.lz; r.face = r.slot.face; r.sit = r.slot.sit; r.endFace = r.endSit = undefined; } let nk = 0, bd = 1e9; RAIL.stops.forEach((s, j) => { if (j === k) return; const d = (((s - TRAIN.s) % RAIL.len) + RAIL.len) % RAIL.len; if (d < bd) { bd = d; nk = j; } }); TRAIN.next = nk; const nm = RAIL.stations[nk].name; if (PL.onTrain) trainMsg('Next stop: ' + nice(nm));
+  if (RIDE.cond) { RIDE.cond.rail.path = [[0, 5.9], [-.55, 6.2]]; RIDE.cond.rail.endFace = Math.PI; } else mkConductor(); }
+function ridersStep(dt, dnext, ni) {
+  if (TRAIN.wait <= 0 && dnext < 260 && dnext > 60 && RIDE.spawned !== ni) { RIDE.spawned = ni; const st = RAIL.stations[ni], m = Math.min(1 + (Math.random() * 3 | 0), 13 - RIDE.list.length - st.waiters.length); // people turn up on the platform as the train approaches
+    for (let j = 0; j < m; j++) { const p = st.F.w(3.1 + Math.random() * 2.6, st.T + .95, -19 + Math.random() * 38), n = mkRider(p.x, p.z); n.rb.setTranslation({ x: p.x, y: p.y, z: p.z }, true); n.rail = { st, car: -1, slot: null, face: 0, sit: false, stops: 9, path: null, delay: 0 }; n.yaw = st.yaw - Math.PI / 2 + TUNE.face; st.waiters.push(n); } }
+  const pt = PL.mode === 'foot' ? PL.body.translation() : null;
+  for (const n of [...RIDE.list]) { const r = n.rail; if (!r || r.car < 0) continue; const c = TRAIN.cars[r.car]; r.walk = false;
+    if (r.delay > 0) r.delay -= dt; else if (r.path && pt && Math.abs(pt.y - c.p.y) < 2 && (() => { const v = _rV.set(r.lx, 0, r.lz).applyQuaternion(c.q).add(c.p); return Math.hypot(v.x - pt.x, v.z - pt.z) < .95; })() && (r.blockT = (r.blockT || 0) + dt) < 2.5) r.walk = false; // you are in the way: wait a moment
+    else if (r.path) { const g = r.path[0], dx = g[0] - r.lx, dz = g[1] - r.lz, l = Math.hypot(dx, dz), mv = 1.5 * dt; r.walk = true; if (l <= mv) { r.lx = g[0]; r.lz = g[1]; r.path.shift(); if (!r.path.length) { r.path = null; if (r.endFace !== undefined) { r.face = r.endFace; r.endFace = undefined; } if (r.endSit !== undefined) { r.sit = r.endSit; r.endSit = undefined; }
+          if (r.out) { const st = r.out, v = _rV.set(r.lx, -.35, r.lz).applyQuaternion(c.q).add(c.p); n.rb.setTranslation({ x: v.x, y: v.y, z: v.z }, true); railRelease(n); n.way = st.way.map(w => [w[0], w[1]]); n.tgt = null; n.tgtSp = null; n.idleT = 0; continue; } } } else { r.lx += dx / l * mv; r.lz += dz / l * mv; r.face = Math.atan2(dx, dz); } }
+    const v = _rV.set(r.lx, r.sit && !r.path ? -.72 : -.35, r.lz).applyQuaternion(c.q).add(c.p); n.rb.setNextKinematicTranslation({ x: v.x, y: v.y, z: v.z }); n.yaw = c.yaw + r.face + TUNE.face; }
+}
 function trainStep(dt) {
-  let dmin = 1e9; for (const st of RAIL.stops) dmin = Math.min(dmin, (((st - TRAIN.s) % RAIL.len) + RAIL.len) % RAIL.len);
-  if (TRAIN.wait > 0) { TRAIN.v = 0; TRAIN.wait -= dt; if (TRAIN.wait <= 0) TRAIN.go = 6; }
-  else { TRAIN.go = Math.max(0, TRAIN.go - dt); const vt = TRAIN.go > 0 ? TRAIN.vmax : Math.min(TRAIN.vmax, Math.sqrt(2 * 1.5 * dmin) + .2); TRAIN.v += clamp(vt - TRAIN.v, -3.2 * dt, 1.2 * dt); if (dmin < .35 && TRAIN.go <= 0) { TRAIN.wait = 9; TRAIN.v = 0; } }
-  TRAIN.s += TRAIN.v * dt;
-  TRAIN.cars.forEach((c, k) => { railAt(TRAIN.s - k * 15.2, c); _q.setFromAxisAngle(_up.set(0, 1, 0), c.yaw); c.rb.setNextKinematicTranslation({ x: c.x, y: RAIL.y + 1.42, z: c.z }); c.rb.setNextKinematicRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }); });
-  if (PL.mode === 'foot' && TRAIN.v > 4) { const c = TRAIN.cars[0], t = PL.body.translation(), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), dx = t.x - c.x, dz = t.z - c.z, lz = dx * sy + dz * cy, lx = dx * cy - dz * sy; if (lz > 7.2 && lz < 9.2 && Math.abs(lx) < 1.6 && Math.abs(t.y - (RAIL.y + 1.2)) < 2) { PL.vy = 9; PL.vx = sy * TRAIN.v * 1.3; PL.vz = cy * TRAIN.v * 1.3; PL.grounded = false; } } // in front of a moving train
+  let dmin = 1e9, ni = 0; RAIL.stops.forEach((st, k) => { const d = (((st - TRAIN.s) % RAIL.len) + RAIL.len) % RAIL.len; if (d < dmin) { dmin = d; ni = k; } });
+  if (TRAIN.wait > 0) { TRAIN.v = 0; const busy = TRAIN.wait < 2.4 && TRAIN.hold < 9 && (playerInDoor() || RIDE.list.some(n => n.rail.car >= 0 && !n.rail.cond && (n.rail.path || n.rail.delay > 0))); if (busy) TRAIN.hold += dt; else TRAIN.wait -= dt; // the doors wait for anyone still in them
+    TRAIN.door = clamp(TRAIN.door + (TRAIN.wait > 1.6 ? dt : -dt) / .9, 0, 1); if (TRAIN.wait <= 0) { if (TRAIN.door > 0) TRAIN.wait = .001; else { TRAIN.go = 6; departed(TRAIN.at); TRAIN.at = -1; } } }
+  else { TRAIN.go = Math.max(0, TRAIN.go - dt); const vt = TRAIN.go > 0 ? TRAIN.vmax : Math.min(TRAIN.vmax, Math.sqrt(2 * 1.5 * dmin) + .05); TRAIN.v += clamp(vt - TRAIN.v, -3.2 * dt, 1.2 * dt); if (dmin < .04 && TRAIN.go <= 0) { TRAIN.wait = 13; TRAIN.hold = 0; TRAIN.v = 0; TRAIN.at = ni; arrived(ni); } }
+  TRAIN.s += TRAIN.v * dt; const shut = TRAIN.door < .2;
+  TRAIN.cars.forEach((c, k) => { railAt(TRAIN.s - k * 15.2, c); c.p.set(c.x, c.y + 1.42, c.z); c.q.setFromEuler(_rE.set(-c.pitch, c.yaw, 0)); c.rb.setNextKinematicTranslation({ x: c.p.x, y: c.p.y, z: c.p.z }); c.rb.setNextKinematicRotation({ x: c.q.x, y: c.q.y, z: c.q.z, w: c.q.w });
+    c.doors.forEach((m, j) => { m.position.z = DOORZ[j] + TRAIN.door * 1.78; }); if (shut !== c.shut) { c.shut = shut; for (const d of c.dcol) d.setEnabled(shut); } });
+  ridersStep(dt, dmin, ni);
+  if (PL.mode === 'foot' && TRAIN.v > 4) { const c = TRAIN.cars[0], t = PL.body.translation(), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), dx = t.x - c.x, dz = t.z - c.z, lz = dx * sy + dz * cy, lx = dx * cy - dz * sy; if (lz > 7.2 && lz < 9.2 && Math.abs(lx) < 1.6 && Math.abs(t.y - (c.y + 1.2)) < 2) { PL.vy = 9; PL.vx = sy * TRAIN.v * 1.3; PL.vz = cy * TRAIN.v * 1.3; PL.grounded = false; } } // in front of a moving train
 }
 function trainUpdate() { for (const c of TRAIN.cars) { const t = c.rb.translation(), r = c.rb.rotation(); c.g.position.set(t.x, t.y, t.z); c.g.quaternion.set(r.x, r.y, r.z, r.w); } }
 // ============================================================ camera
@@ -1578,7 +1646,7 @@ function render(dt) {
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
