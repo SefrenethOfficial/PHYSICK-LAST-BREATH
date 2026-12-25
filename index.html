@@ -171,8 +171,8 @@ function throwCrate() {
 }
 
 // ============================================================ the car
-const DEF = { mass: 1500, cog: .5, spring: 38000, damper: 2700, grip: 1.0, power: 1.7, arb: 4000, brakeBias: .52, steerMax: 42, downforce: .5, restLen: .33 };
-const SA = { tractionMult: 1.4, tractionLoss: .9, brakeDecel: 8.0, latTau: .035, steerIn: 7, maxKmh: 200 };
+const DEF = { mass: 1500, cog: .36, spring: 52000, damper: 4200, grip: 1.0, power: 2.3, arb: 9000, brakeBias: .55, steerMax: 40, downforce: 1.2, restLen: .3 };
+const SA = { tractionMult: 1.9, tractionLoss: .92, brakeDecel: 12.0, latTau: .03, steerIn: 11, maxKmh: 200 };
 const P = Object.assign({}, DEF);
 const TORQUE = [[800, 180], [1500, 260], [2500, 330], [3500, 385], [4500, 410], [5500, 400], [6500, 355], [7200, 280]];
 const GEARS = [3.65, 2.25, 1.55, 1.15, .88], FINAL = 3.7, RGEAR = 3.4, IDLE = 900, REDLINE = 7000;
@@ -197,7 +197,7 @@ function section(z) {
   return pts;
 }
 const PANEL_DEF = { // id: [material, detachable, hinge]
-  body: ['paint', false], fbump: ['paint', true], rbump: ['paint', true],
+  body: ['paint', false], fbump: ['dark', true], rbump: ['dark', true],
   doorFL: ['paint', true, 'doorFL'], doorFR: ['paint', true, 'doorFR'], doorRL: ['paint', true, 'doorRL'], doorRR: ['paint', true, 'doorRR'], windscreen: ['glass', false], rearglass: ['glass', false], glassFL: ['glass', false, 'onDoorFL'], glassFR: ['glass', false, 'onDoorFR'], glassRL: ['glass', false, 'onDoorRL'], glassRR: ['glass', false, 'onDoorRR'],
 };
 function panelFor(z, zone, side) { // side: -1 right, 1 left
@@ -273,6 +273,7 @@ function buildDetails() {
   add(boxGeo, carMats.black, 0, beltAt(nz) - .1, nz - .02).scale.set(.5, .13, .08);   // grille
   add(boxGeo, carMats.black, 0, B.floor + .14, nz - .04).scale.set(1.2, .14, .08);         // lower intake
   for (const z of [nz - .02, -nz + .02]) add(boxGeo, carMats.chrome, 0, B.floor + .22, z).scale.set(.5, .11, .02);  // plates
+  for (const sd of [-1, 1]) { for (const z of [.88, -.1, -.93]) add(boxGeo, carMats.black, sd * (B.W + .001), (B.rocker + B.belt) / 2 + .02, z).scale.set(.006, B.belt - B.rocker - .06, .012); add(boxGeo, carMats.black, sd * (B.W + .002), B.crease, -.02).scale.set(.012, .05, 1.8); }
   // mirrors on stalks, handles, exhausts, wipers, lip spoiler, aerial
   for (const s of [-1, 1]) { const mz = B.cowl - .3, mx = planW(mz) * .975; add(boxGeo, carMats.dark, s * (mx + .06), B.belt + .07, mz).scale.set(.12, .03, .05); const m = add(boxGeo, carMats.paint, s * (mx + .17), B.belt + .1, mz - .02, 0, s * .15, 0); m.scale.set(.18, .1, .12); const g = add(boxGeo, carMats.glass, s * (mx + .17), B.belt + .1, mz - .09, 0, s * .15, 0); g.scale.set(.17, .08, .01);
     add(boxGeo, carMats.dark, s * (planW(.15) + flareAt(.15) * .3 + .005), B.belt - .11, .15).scale.set(.025, .03, .17); add(boxGeo, carMats.dark, s * (planW(-.95) + .005), B.belt - .11, -.95).scale.set(.025, .03, .17); }
@@ -310,7 +311,7 @@ function crumple(worldPoint, worldDir, impulse) {
     if (hit > 0) { p.geo.attributes.position.needsUpdate = true; p.geo.computeVertexNormals(); p.dmg += hit / n * 40 + strength * .4;
       if (p.kind === 'glass' && p.dmg > .35 && p.mesh.material !== carMats.cracked) p.mesh.material = carMats.cracked;
       if (p.hinge && p.latched && p.dmg > .7) { p.latched = false; p.angV = (Math.random() - .5) * 4; }
-      if (p.detachable && p.dmg > (p.hinge ? 2.2 : 1.8) + Math.random() * .6) detachPanel(p); }
+      if (p.detachable && p.dmg > (p.hinge ? 2.6 : 2.4) + Math.random() * .6) detachPanel(p); }
   }
   for (const h of car.headlights) if (h.material === carMats.head && h.getWorldPosition(V3()).distanceTo(worldPoint) < .7 + strength) h.material = carMats.headOff;
   // engine takes front hits, health takes everything
@@ -336,7 +337,7 @@ function speedOf() { const v = car.body.linvel(); return Math.hypot(v.x, v.y, v.
 function damageUpdate(dt) { swingDoors(dt); }
 function contactDamage(ev) {
   const c1 = world.getCollider(ev.collider1()), c2 = world.getCollider(ev.collider2()); if (!c1 || !c2) return; const h = car.body.handle, p1 = c1.parent(), p2 = c2.parent(); const mine = p1 && p1.handle === h ? c1 : p2 && p2.handle === h ? c2 : null; if (!mine) return; const other = mine === c1 ? c2 : c1;
-  const F = ev.totalForceMagnitude(), impulse = F * FIXED; if (impulse < P.mass * 2.5) return; // ignore little bumps and the ground under the wheels
+  const F = ev.totalForceMagnitude(), impulse = F * FIXED; if (impulse < P.mass * 4) return; // ignore little bumps and the ground under the wheels
   const pts = []; world.contactPair(mine, other, (man) => { for (let i = 0; i < man.numSolverContacts(); i++) { const p = man.solverContactPoint(i); pts.push(V3(p.x, p.y, p.z)); } });
   if (!pts.length) return; const cen = pts.reduce((a, b) => a.add(b), V3()).divideScalar(pts.length); const d = ev.maxForceDirection(); const dir = V3(d.x, d.y, d.z); const tr = car.body.translation(); if (dir.dot(V3(tr.x - cen.x, tr.y - cen.y, tr.z - cen.z)) < 0) dir.negate();
   crumple(cen, dir, impulse); car.lastHit = impulse;
@@ -372,10 +373,10 @@ function vehicleStep(dt) {
   _up.set(0, 1, 0).applyQuaternion(_q); _fw.set(0, 0, 1).applyQuaternion(_q); _rt.set(1, 0, 0).applyQuaternion(_q);
   const vel = V3(lv.x, lv.y, lv.z), speedF = vel.dot(_fw), speed = vel.length();
   // steering: speed-sensitive limit, rate-limited, ackermann
-  const lock = P.steerMax * Math.PI / 180, aMax = 9.81 * P.grip * SA.tractionMult, v2s = Math.max(speedF * speedF, 1), steerLim = car.grounded === false ? lock : Math.min(lock, Math.atan(1.3 * aMax * CAR.wheelbase / v2s)), target = car.steer * steerLim;
+  const lock = P.steerMax * Math.PI / 180, aMax = 9.81 * P.grip * SA.tractionMult, v2s = Math.max(speedF * speedF, 1), steerLim = car.grounded === false ? lock : Math.min(lock, Math.atan(1.05 * aMax * CAR.wheelbase / v2s)), target = car.steer * steerLim;
   car.steerA = lerp(car.steerA || 0, target, 1 - Math.exp(-dt * (Math.abs(target) < Math.abs(car.steerA || 0) ? 14 : SA.steerIn)));
   // settle the yaw: strongly when the stick is centred, a little always, so the car straightens when you let go
-  if (car.grounded !== false) { const yawRate = av.x * _up.x + av.y * _up.y + av.z * _up.z, k = (Math.abs(car.steer) < .15 ? 4.5 : .3) * (car.hb ? .2 : 1), Iy = P.mass / 12 * (CAR.W * CAR.W + CAR.L * CAR.L) * 1.1, Ty = -yawRate * Iy * k; b.addTorque({ x: _up.x * Ty, y: _up.y * Ty, z: _up.z * Ty }, true); }
+  if (car.grounded !== false) { const yawRate = av.x * _up.x + av.y * _up.y + av.z * _up.z, k = (Math.abs(car.steer) < .15 ? 6 : .3) * (car.hb ? .2 : 1), Iy = P.mass / 12 * (CAR.W * CAR.W + CAR.L * CAR.L) * 1.1, Ty = -yawRate * Iy * k; b.addTorque({ x: _up.x * Ty, y: _up.y * Ty, z: _up.z * Ty }, true); }
   const d = car.steerA; let dL = d, dR = d; if (Math.abs(d) > 1e-4) { const Rr = CAR.wheelbase / Math.tan(Math.abs(d)); const inner = Math.atan(CAR.wheelbase / (Rr - CAR.track / 2)), outer = Math.atan(CAR.wheelbase / (Rr + CAR.track / 2)); if (d > 0) { dL = inner; dR = outer; } else { dL = -outer; dR = -inner; } }
   // engine & gearbox
   const driven = car.wheels.filter(w => car.drive === 'awd' || (car.drive === 'fwd') === w.front);
@@ -439,6 +440,7 @@ function vehicleStep(dt) {
   const v2 = speed * speed; if (speed > .1) { const Fd = .5 * 1.2 * .31 * 2.15 * v2; b.addForce({ x: -vel.x / speed * Fd, y: -vel.y / speed * Fd, z: -vel.z / speed * Fd }, true); }
   const df = P.downforce * .9 * v2; for (const s of [1, -1]) { _p.set(0, 0, s * 1.2).applyQuaternion(_q).add(V3(tr.x, tr.y, tr.z)); b.addForceAtPoint({ x: -_up.x * df / 2, y: -_up.y * df / 2, z: -_up.z * df / 2 }, _p, true); }
   car.grounded = car.wheels.some(w => w.grounded); car.airT = car.grounded ? 0 : car.airT + dt;
+  if (!car.grounded) b.addForce({ x: 0, y: -P.mass * 5, z: 0 }, true);
   if (!car.grounded && car.airT > .15 && !car.dead) { const pitch = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), roll = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0); const T = P.mass * 1.6; b.addTorque({ x: _rt.x * -pitch * T + _fw.x * roll * T, y: _rt.y * -pitch * T + _fw.y * roll * T, z: _rt.z * -pitch * T + _fw.z * roll * T }, true); }
 }
 
