@@ -343,7 +343,7 @@ function speedOf() { const v = car.body.linvel(); return Math.hypot(v.x, v.y, v.
 function damageUpdate(dt) { swingDoors(dt); }
 function contactDamage(ev) {
   const c1 = world.getCollider(ev.collider1()), c2 = world.getCollider(ev.collider2()); if (!c1 || !c2) return; const h = car.body.handle, p1 = c1.parent(), p2 = c2.parent(); const mine = p1 && p1.handle === h ? c1 : p2 && p2.handle === h ? c2 : null; if (!mine) return; const other = mine === c1 ? c2 : c1;
-  { const ob = other.parent(), n = ob && ob.userData && ob.userData.npc; if (n) { const v = car.body.linvel(), sp = Math.hypot(v.x, v.z); if (sp > 3.5 && !(n.hitT > performance.now())) { n.hitT = performance.now() + 400; const d = V3(v.x, 0, v.z).normalize(); hurtNPC(n, sp * 14, n.pos().add(V3(0, .2, 0)), d, 30 + sp * 6, false); playOnce('punch', .6); } return; } }
+  { const ob = other.parent(), n = ob && ob.userData && ob.userData.npc; if (n) { const v = car.body.linvel(), sp = Math.hypot(v.x, v.z); if (n.dead) { if (sp > 6 && !(n.hitT > performance.now())) { n.hitT = performance.now() + 500; const t = ob.translation(); blood(V3(t.x, t.y, t.z), V3(v.x, 0, v.z).normalize(), 8); } return; } if (sp > 3.5 && !(n.hitT > performance.now())) { n.hitT = performance.now() + 400; const d = V3(v.x, 0, v.z).normalize(); hurtNPC(n, sp * 14, n.pos().add(V3(0, .2, 0)), d, sp * 60, false); playOnce('punch', .6); } return; } }
   const F = ev.totalForceMagnitude(), impulse = F * FIXED; if (impulse < P.mass * 4) return; // ignore little bumps and the ground under the wheels
   const pts = []; world.contactPair(mine, other, (man) => { for (let i = 0; i < man.numSolverContacts(); i++) { const p = man.solverContactPoint(i); pts.push(V3(p.x, p.y, p.z)); } });
   if (!pts.length) return; const cen = pts.reduce((a, b) => a.add(b), V3()).divideScalar(pts.length); const d = ev.maxForceDirection(); const dir = V3(d.x, d.y, d.z); const tr = car.body.translation(); if (dir.dot(V3(tr.x - cen.x, tr.y - cen.y, tr.z - cen.z)) < 0) dir.negate();
@@ -567,7 +567,7 @@ function hitScan(len, dmg, force, melee) {
     if (!npc && b && b.isDynamic()) { b.applyImpulseAtPoint({ x: d.x * force, y: d.y * force + force * .15, z: d.z * force }, point, true); }
     if (!npc) { puff(point, V3(hit.normal.x, hit.normal.y, hit.normal.z).multiplyScalar(3)); if (melee) playOnce('punch', .35); } }
   if (!npc && melee) { let best = .8; for (const n of NPCS) { if (n.gone) continue; const p = n.pos(), to = p.clone().add(V3(0, .3, 0)).sub(o), dist = to.length(); if (dist > 2.6) continue; const c = to.normalize().dot(d); if (c > best) { best = c; npc = n; point = p.clone().add(V3(0, .4, 0)); } } }
-  if (npc) { const t = npc.rb.translation(), head = !npc.dead && point.y - t.y > .58; hurtNPC(npc, head && !melee ? 200 : dmg, point, d, force, melee); }
+  if (npc) { const t = npc.rb.translation(), head = !npc.dead && point.y - t.y > .58; hurtNPC(npc, head && !melee ? 200 : dmg, point, d, force, melee, hit && npc.dead && hit.collider.parent().userData.npc === npc ? hit.collider.parent() : null); }
 }
 // ---- blood: a spray of droplets that fall and leave splats, pools under bodies
 const BL = { n: 500, k: 0, pos: null, vel: [], life: null }; BL.pos = new Float32Array(BL.n * 3).fill(-999); BL.life = new Float32Array(BL.n);
@@ -592,25 +592,61 @@ function spawnNPC(x, z) {
   for (const [k, s] of [['thR', 'leg right thigh'], ['thL', 'leg left thigh'], ['knR', 'leg right knee'], ['knL', 'leg left knee'], ['arR', 'arm right shoulder 2'], ['arL', 'arm left shoulder 2'], ['elR', 'arm right elbow'], ['elL', 'arm left elbow'], ['sp', 'spine middle'], ['hd', 'head neck upper']]) { B[k] = find(s); if (B[k]) B[k].userData.rest = B[k].quaternion.clone(); }
   const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, terrainH(x, z) + .95, z).lockRotations().setLinearDamping(.2).setCcdEnabled(true));
   const col = world.createCollider(RAPIER.ColliderDesc.capsule(.55, .32).setMass(75).setFriction(0).setRestitution(0), rb);
-  const n = { g, model, B, rb, col, hp: 100, dead: false, gone: false, yaw: Math.random() * 6.28, phase: Math.random() * 6, tgt: null, idleT: Math.random() * 3, fleeT: 0, stuckT: 0, deadT: 0, limp: [0, 0, 0, 0, 0, 0].map(() => (Math.random() - .5) * 1.6), pos: () => { const t = rb.translation(); return V3(t.x, t.y, t.z); } };
+  const n = { g, model, B, rb, col, hp: 100, dead: false, gone: false, yaw: Math.random() * 6.28, phase: Math.random() * 6, tgt: null, idleT: Math.random() * 3, fleeT: 0, stuckT: 0, deadT: 0, limp: [0, 0, 0, 0, 0, 0].map(() => (Math.random() - .5) * 1.6), pos: () => { const t = n.rb.translation(); return V3(t.x, t.y, t.z); } };
   rb.userData = { npc: n }; NPCS.push(n); return n;
 }
 function randSpot() { for (let i = 0; i < 20; i++) { const x = (Math.random() * 2 - 1) * 105, z = (Math.random() * 2 - 1) * 150; if (Math.hypot(x - 150, z - 30) < 60) continue; return [x, z]; } return [0, 0]; }
 function alarm(p, r) { for (const n of NPCS) if (!n.dead && n.pos().distanceTo(p) < r) { n.fleeT = 8 + Math.random() * 5; n.tgt = null; } }
-function hurtNPC(n, dmg, point, dir, force, melee) {
+function hurtNPC(n, dmg, point, dir, force, melee, part) {
   blood(point, dir, n.dead ? 8 : dmg > 150 ? 30 : 18); if (melee) playOnce('punch', .7);
-  if (n.dead) { n.rb.applyImpulseAtPoint({ x: dir.x * force * .5, y: force * .2, z: dir.z * force * .5 }, point, true); return; }
+  if (n.dead) { ragPush(n, part, dir, force * .6, point); return; }
   n.hp -= dmg; alarm(n.pos(), 30);
   if (n.hp <= 0) killNPC(n, dir, force, point); else { n.fleeT = 10; n.rb.applyImpulse({ x: dir.x * force * .25, y: 0, z: dir.z * force * .25 }, true); }
 }
+// ---- ragdoll: 11 capsules joined at the joints, the skeleton follows them
+// [name, bone, end bone, radius, mass, parent, joint type, limits]; body Y runs along the segment, X is the character's side axis
+const RAG = [
+  ['pelvis', 'root hips', 'spine middle', .13, 12, -1],
+  ['chest', 'spine middle', 'spine4', .15, 22, 0, 'rev', -.4, .8],
+  ['head', 'head neck lower', 'head neck upper', .11, 5, 1, 'rev', -.6, .6],
+  ['uarmR', 'arm right shoulder 2', 'arm right elbow', .05, 2.5, 1, 'ball'], ['larmR', 'arm right elbow', 'arm right wrist', .045, 2, 3, 'rev', -2.4, 0],
+  ['uarmL', 'arm left shoulder 2', 'arm left elbow', .05, 2.5, 1, 'ball'], ['larmL', 'arm left elbow', 'arm left wrist', .045, 2, 5, 'rev', -2.4, 0],
+  ['thighR', 'leg right thigh', 'leg right knee', .065, 8, 0, 'ball'], ['shinR', 'leg right knee', 'leg right ankle', .055, 5, 7, 'rev', 0, 2.3],
+  ['thighL', 'leg left thigh', 'leg left knee', .065, 8, 0, 'ball'], ['shinL', 'leg left knee', 'leg left ankle', .055, 5, 9, 'rev', 0, 2.3]];
+const _m4 = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _rp = V3(), _rs = V3(), _rq2 = new THREE.Quaternion();
+function makeRagdoll(n, vel) {
+  n.g.updateMatrixWorld(true); const find = s => { let r = null; n.model.traverse(o => { if (!r && o.isBone && o.name.toLowerCase().replace(/[\s_]+/g, ' ').includes(s)) r = o; }); return r; };
+  const cq = n.g.quaternion, side = V3(1, 0, 0).applyQuaternion(cq), fwd = V3(0, 0, 1).applyQuaternion(cq); n.parts = [];
+  for (const [name, bn, en, r, mass, par, jt, lo, hi] of RAG) {
+    const bone = find(bn), a = bone.getWorldPosition(V3()), b = find(en).getWorldPosition(V3()); let dir = b.clone().sub(a), len = dir.length(); dir.normalize();
+    if (name === 'head') len = .25; else if (name[0] === 'l') len += .1; len = Math.max(len, r * 2 + .04);
+    let X = side.clone().addScaledVector(dir, -side.dot(dir)); if (X.lengthSq() < .05) X = fwd.clone().addScaledVector(dir, -fwd.dot(dir)); X.normalize(); const Z = X.clone().cross(dir);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, dir, Z)), c = a.clone().addScaledVector(dir, len / 2);
+    const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y, c.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setLinvel(vel.x, vel.y, vel.z).setLinearDamping(.05).setAngularDamping(1.2).setCcdEnabled(true));
+    world.createCollider(RAPIER.ColliderDesc.capsule(len / 2 - r, r).setMass(mass).setFriction(.8).setRestitution(.05), rb); rb.userData = { npc: n, part: rb };
+    const iq = q.clone().invert(), bw = bone.getWorldQuaternion(new THREE.Quaternion()); bone.matrixWorld.decompose(_rp, _rq2, _rs);
+    const part = { rb, bone, len, relQ: iq.clone().multiply(bw), relP: a.clone().sub(c).applyQuaternion(iq), scl: _rs.clone() }; n.parts.push(part);
+    if (par >= 0) { const P = n.parts[par], pt = P.rb.translation(), pr = P.rb.rotation(), a1 = a.clone().sub(V3(pt.x, pt.y, pt.z)).applyQuaternion(new THREE.Quaternion(pr.x, pr.y, pr.z, pr.w).invert()), a2 = { x: 0, y: -len / 2, z: 0 };
+      const jd = jt === 'rev' ? RAPIER.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }) : RAPIER.JointData.spherical(a1, a2), j = world.createImpulseJoint(jd, P.rb, rb, true); j.setContactsEnabled(false); if (jt === 'rev') j.setLimits(lo, hi); }
+  }
+  world.removeRigidBody(n.rb); n.rb = n.parts[0].rb; n.col = null;
+}
+function ragPush(n, part, dir, imp, point) { // shove one part (or the nearest one) without launching light limbs into orbit
+  if (!n.parts) return; let rb = part; if (!rb) { let best = 1e9; for (const p of n.parts) { const t = p.rb.translation(), d = Math.hypot(t.x - point.x, t.y - point.y, t.z - point.z); if (d < best) { best = d; rb = p.rb; } } }
+  const k = Math.min(imp, rb.mass() * 14); rb.applyImpulseAtPoint({ x: dir.x * k, y: dir.y * k + k * .25, z: dir.z * k }, point, true);
+}
+function ragSync(n) {
+  for (const p of n.parts) { const t = p.rb.translation(), r = p.rb.rotation(); _rq2.set(r.x, r.y, r.z, r.w); _rp.copy(p.relP).applyQuaternion(_rq2).add(_ax.set(t.x, t.y, t.z)); _rq2.multiply(p.relQ);
+    _m4.compose(_rp, _rq2, p.scl); p.bone.parent.updateWorldMatrix(true, false); _m4b.copy(p.bone.parent.matrixWorld).invert().multiply(_m4).decompose(p.bone.position, p.bone.quaternion, p.bone.scale); }
+}
 function killNPC(n, dir, force, point) {
-  n.dead = true; n.deadT = 0; const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), n.yaw); n.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true); n.rb.lockRotations(false, true); n.rb.setAngularDamping(2.2); n.rb.setLinearDamping(.5); n.col.setFriction(.9);
-  n.rb.applyImpulse({ x: dir.x * force, y: force * .35, z: dir.z * force }, true); const tq = V3(dir.z, 0, -dir.x).multiplyScalar(-force * .22); n.rb.applyTorqueImpulse({ x: tq.x, y: (Math.random() - .5) * 20, z: tq.z }, true);
+  n.dead = true; n.deadT = 0; const lv = n.rb.linvel(), k = force * .55 / 75; makeRagdoll(n, { x: lv.x + dir.x * k, y: lv.y + k * .3, z: lv.z + dir.z * k });
+  ragPush(n, null, dir, force * .45, point);
   setTimeout(() => playOnce('bodyfall', .6), 350);
   const dead = NPCS.filter(k => k.dead && !k.gone); if (dead.length > 10) removeNPC(dead[0]);
   setTimeout(() => { if (NPCS.filter(k => !k.dead).length < NPC_N) { let s; for (let i = 0; i < 10; i++) { s = randSpot(); if (Math.hypot(s[0] - plPos().x, s[1] - plPos().z) > 45) break; } spawnNPC(s[0], s[1]); } }, 5000);
 }
-function removeNPC(n) { n.gone = true; scene.remove(n.g); world.removeRigidBody(n.rb); NPCS.splice(NPCS.indexOf(n), 1); }
+function removeNPC(n) { n.gone = true; scene.remove(n.g); if (n.parts) for (const p of n.parts) world.removeRigidBody(p.rb); else world.removeRigidBody(n.rb); NPCS.splice(NPCS.indexOf(n), 1); }
 function npcUpdate(dt) {
   const pp = PL.mode === 'foot' ? plPos() : (() => { const t = car.body.translation(); return V3(t.x, t.y, t.z); })();
   for (const n of NPCS) {
@@ -625,8 +661,8 @@ function npcUpdate(dt) {
       if (want > .1) { const y = Math.atan2(vx, vz) + TUNE.face; n.yaw += Math.atan2(Math.sin(y - n.yaw), Math.cos(y - n.yaw)) * Math.min(1, dt * 8); }
       n.g.position.set(t.x, t.y, t.z); n.g.quaternion.setFromAxisAngle(V3(0, 1, 0), n.yaw); n.phase += speed * dt * 2.6;
       if (t.y < -20) { n.rb.setTranslation({ x: 0, y: 2, z: 0 }, true); }
-    } else { const r = n.rb.rotation(); n.g.position.set(t.x, t.y, t.z); n.g.quaternion.set(r.x, r.y, r.z, r.w); n.deadT += dt;
-      if (!n.pooled && n.deadT > 1.3 && Math.hypot(lv.x, lv.y, lv.z) < .4) { n.pooled = true; if (t.y - terrainH(t.x, t.z) < .8) splat(t.x, t.z, 1.3 + Math.random() * .6, true); } }
+    } else { n.deadT += dt; ragSync(n); if (t.y < -30) { removeNPC(n); break; }
+      if (!n.pooled && n.deadT > 1.3 && Math.hypot(lv.x, lv.y, lv.z) < .4) { n.pooled = true; if (t.y - terrainH(t.x, t.z) < .8) splat(t.x, t.z, 1.3 + Math.random() * .6, true); } continue; }
     if (n.g.position.distanceTo(camera.getWorldPosition(_ax)) > 90) continue;
     // pose: arms down from the reference pose, legs and arms swing with the stride; limp when dead
     const B = n.B, q = n.g.quaternion, run = speed > 2.5, amp = n.dead ? 0 : clamp(speed / (run ? 5 : 1.4), 0, 1) * (run ? .9 : .5), s = Math.sin(n.phase), L = n.limp, k = n.dead ? Math.min(1, n.deadT * 4) : 0;
@@ -716,7 +752,7 @@ function render(dt) {
 $('load').remove(); resetCar(); car.camH = undefined; frame();
 
 // test hooks
-window.LB2 = { SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
