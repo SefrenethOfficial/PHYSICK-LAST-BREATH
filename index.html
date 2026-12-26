@@ -154,12 +154,13 @@ const LOT = { x: 175, z: 236, hx: 44, hz: 18 };
 // the Crescent: the town curves round a bay on its west side, and two storm channels run through it out to the sea
 const BAY = { cx: -587, r: 430 }, ringX = (r, z) => BAY.cx + Math.sqrt(Math.max(r * r - z * z, r * r * .3)), coastX = z => ringX(BAY.r, z), chanZ = (k, x) => (x - BAY.cx) * (k ? .192 : -.203) + 4 * Math.sin(x * .022 + k * 2), BASE = 6.5; // the streets are rings round one centre out in the bay; the channels run out from it like spokes
 // far-off areas: each is its own flat block of land a long drive from town, reached by a highway across the void
-const ZONES = [{ name: 'beach', x: 0, z: 1760, hs: 290, y: 2 }, { name: 'downtown', x: 1480, z: 0, hs: 260, y: 3 }];
+const ISLE = { e: 950 }, BZ = 1005; // the island: the north land now stops at x = 950, and Vice Beach sits a short drive south of town
+const ZONES = [{ name: 'beach', x: 0, z: BZ, hs: 290, y: 2 }];
 const zoneAt = (x, z, m = 0) => ZONES.find(Z => Math.abs(x - Z.x) < Z.hs - m && Math.abs(z - Z.z) < Z.hs - m);
 const onLand = (x, z, m = 0, mz = m) => Math.max(Math.abs(x), Math.abs(z)) < HALF - m || !!zoneAt(x, z, mz);
 // ---- the county: countryside filling one island around the three built-up areas, with sea beyond the coast and a bay between Downtown and the beach
 const SEA_Y = -.35, CTY = { x0: -700, z0: -650, size: 2800, n: 280 }; let HWP = null;
-function shoreD(x, z) { return Math.min(x + 650, 2050 - x, z + 600, 1795 - z, Math.max(450 - x, 520 - z), Math.max(x - coastX(clamp(z, -300, 300)), Math.abs(z) - 372)) + (vnoise(x * .006 + 3, z * .006 + 1) - .5) * 90; } // roughly how far inland a point is; negative is out at sea
+function shoreD(x, z) { return Math.min(x + 650, ISLE.e - x, z + 600, BZ + 35 - z, Math.max(450 - x, 520 - z), Math.max(x - coastX(clamp(z, -300, 300)), Math.abs(z) - 372)) + (vnoise(x * .006 + 3, z * .006 + 1) - .5) * 90; } // roughly how far inland a point is; negative is out at sea
 function hwyNear(x, z) { if (!HWP) { HWP = []; for (const r of ROADS) if (r.kind === 'hwy') for (let i = 0; i < r.S.length; i += 8) HWP.push([r.S[i].x, r.S[i].z, r.S[i].h, 0]); RAIL.S.forEach((q, i) => { if (i % 2 === 0 && Math.max(Math.abs(q.x), Math.abs(q.z)) > HALF - 30 && !zoneAt(q.x, q.z)) HWP.push([q.x, q.z, q.gy, 1]); }); }
   let b0 = 1e18, h0 = 0, b1 = 1e18, h1 = 0; for (const p of HWP) { const d = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (p[3]) { if (d < b1) { b1 = d; h1 = p[2]; } } else if (d < b0) { b0 = d; h0 = p[2]; } }
   const d0 = Math.sqrt(b0), d1 = Math.sqrt(b1), w0 = 1 / ((d0 + 6) * (d0 + 6)), w1 = 1 / ((d1 + 6) * (d1 + 6)); return [Math.min(d0, d1), (h0 * w0 + h1 * w1) / (w0 + w1)]; } // nearest highway or railway, and the level the land should come to there
@@ -191,7 +192,7 @@ for (let k = 0; k < 2; k++) for (let x = DRAIN.x0; x <= 312; x += 2) { const p =
 function drainD(x, z) { const k = z < 0 ? 0 : 1; if (x < DRAIN.x0 - 30 || x > 340 || Math.abs(z - chanZ(k, clamp(x, DRAIN.x0, 312))) > 46) return 99; const L = DRAIN.L[k], i0 = Math.round((x - DRAIN.x0) / 2); let b = 1e9; for (let i = Math.max(0, i0 - 14); i <= Math.min(L.length - 1, i0 + 14); i++) { const p = L[i], d = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (d < b) b = d; } return Math.sqrt(b); }
 function rawH(x, z) { if (Math.max(Math.abs(x), Math.abs(z)) > HALF && !zoneAt(x, z)) return countyH(x, z); return rawH0(x, z) - DRAIN.depth * (1 - clamp((drainD(x, z) - DRAIN.bw) / (DRAIN.tw - DRAIN.bw), 0, 1)); }
 function rawH0(x, z) {
-  const Z = zoneAt(x, z); if (Z) return Z.name === 'beach' ? Math.max(-7, Z.y - Math.max(0, z - 1748) * .055) : Z.y; // the beach slopes into the sea
+  const Z = zoneAt(x, z); if (Z) return Z.name === 'beach' ? Math.max(-7, Z.y - Math.max(0, z - (Z.z - 12)) * .055) : Z.y; // the beach slopes into the sea
   let h = BASE + (vnoise(x * .007 + 3, z * .007 + 9) - .5) * 1.6 + (vnoise(x * .02, z * .02 + 3) - .5) * .4 + 3 * sstep(215, 300, x);   // near-flat streets, rising a little towards the hills in the east
   h = lerp(h, BASE + 3 * sstep(215, 300, x), lotMask(x, z));
   return lerp(-6, h, sstep(-30, 34, x - coastX(z)));   // the beach slopes down into the bay
@@ -231,13 +232,10 @@ const RD = {
   R6: (() => { const p = mid(XP(2, 2), XP(3, 2)); return road('The Court', 'cul', 8, [p, [p[0] - 2, p[1] - 30], [p[0], p[1] - 60]]); })(),
   R3: (() => { const p = mid(XP(2, 6), XP(3, 6)); return road('Sandpiper Close', 'cul', 8, [p, [p[0] + 2, p[1] + 26], [p[0], p[1] + 50]]); })(),
   HW: (() => { const p = mid(XP(7, 2), XP(7, 3)); return road('Summit Way', 'cul', 8, [p, [p[0] + 14, p[1] - 3], [p[0] + 27, p[1]]]); })(),
-  HS: road('Highway 1', 'hwy', 12, [XP(4, 8), [XP(4, 8)[0] - 18, 345], [-150, 560], [-60, 820], [120, 1040], [140, 1280], [20, 1440], [0, 1520], [0, 1600], [0, 1700]]),
-  HE: road('Highway 2', 'hwy', 12, [XP(7, 4), [298, MT.tz - 1], [330, MT.tz], [420, MT.tz], [520, MT.tz], [620, MT.tz], [720, MT.tz], [780, MT.tz], [860, MT.tz + 14], [1000, -40], [1180, 0], [1300, 0]]),
-  BO: road('Ocean Drive', 'vice', 11, [[-250, 1690], [-130, 1705], [0, 1700], [130, 1690], [250, 1700]]),
-  BC: road('Collins Street', 'vice', 9, [[-250, 1690], [-240, 1590], [-120, 1560], [0, 1600], [120, 1560], [240, 1590], [250, 1700]]),
-  DM: road('Main Street', 'down', 12, [[1300, 0], [1380, 10], [1460, 0], [1560, -14], [1650, 0]]),
-  DL: road('Downtown Loop', 'down', 10, [[1300, 0], [1330, -110], [1460, -170], [1590, -120], [1650, 0], [1600, 120], [1460, 170], [1330, 120], [1300, 0]]),
-  DC: road('Centre Street', 'down', 9, [[1460, -170], [1450, -80], [1460, 0], [1470, 90], [1460, 170]]),
+  HS: road('Highway 1', 'hwy', 12, [XP(4, 8), [XP(4, 8)[0] - 18, 345], [-95, 450], [-70, 560], [-10, 660], [0, BZ - 240], [0, BZ - 160], [0, BZ - 60]]),
+  HE: road('Highway 2', 'hwy', 12, [XP(7, 4), [298, MT.tz - 1], [330, MT.tz], [420, MT.tz], [520, MT.tz], [620, MT.tz], [720, MT.tz], [765, MT.tz], [796, MT.tz + 28], [806, 110], [804, 290], [800, 440], [800, 478]]), // out of the tunnel it swings south for the coast, where the bridge will leave from
+  BO: road('Ocean Drive', 'vice', 11, [[-250, BZ - 70], [-130, BZ - 55], [0, BZ - 60], [130, BZ - 70], [250, BZ - 60]]),
+  BC: road('Collins Street', 'vice', 9, [[-250, BZ - 70], [-240, BZ - 170], [-120, BZ - 200], [0, BZ - 160], [120, BZ - 200], [240, BZ - 170], [250, BZ - 60]]),
   H: road('Hill Drive', 'hill', 8, [[30, -200], [86, -224], [142, -206], [196, -224], [236, -200], [250, -150], [244, -90], [224, -30], [196, 32]]),
 };
 // ---- junctions and gradients: where a street ends on another street it takes that street's height, eased in along its own length, so there is no step or crease where they meet; and no street is steeper than 13%
@@ -257,10 +255,10 @@ const RD = {
 // the elevated railway: one closed loop that leaves the slab and crosses the void on both sides
 const RAIL = { y: 19, S: [], len: 0, step: 0, stops: [], stations: [] };
 { // one loop round the island: Town (Boulevard, The Heights) -> north county -> Downtown -> the bay shore -> Vice Beach -> a bridge over the sea -> the west county -> Town
-  const pts = [...[268, 200, 130, 60, 0, -60, -130, -200, -268].map(z => [coastX(z) + 11, z]), [-226, -345], [-196, -425], [-120, -466], [0, -462], [200, -432], [450, -400], [720, -380], [1000, -335], [1250, -292], [1480, -292], [1690, -292], [1790, -205], [1805, 0], [1790, 205], [1700, 300], [1480, 335], [1200, 348], [900, 372], [640, 402], [450, 445], [352, 560], [332, 800], [345, 1100], [335, 1350], [325, 1620], [322, 1810], [290, 1930], [200, 2015], [60, 2038], [-100, 2036], [-235, 1995], [-315, 1890], [-332, 1700], [-342, 1500], [-380, 1250], [-420, 1000], [-420, 800], [-410, 600], [-380, 440], [-300, 348]];
+  const pts = [...[268, 200, 130, 60, 0, -60, -130, -200, -268].map(z => [coastX(z) + 11, z]), [-226, -345], [-196, -425], [-120, -466], [0, -462], [200, -432], [450, -400], [700, -385], [840, -320], [905, -170], [910, 0], [905, 170], [850, 300], [720, 380], [560, 420], [450, 455], [362, 560], [340, 700], [330, BZ - 140], [322, BZ + 50], [290, BZ + 170], [200, BZ + 255], [60, BZ + 278], [-100, BZ + 276], [-235, BZ + 235], [-315, BZ + 130], [-332, BZ - 60], [-350, 800], [-395, 640], [-400, 520], [-370, 430], [-300, 348]];
   const c = new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], 0, p[1])), true, 'centripetal'), len = c.getLength(), n = Math.round(len / 8), sp = c.getSpacedPoints(n); RAIL.len = len; RAIL.step = len / n;
   for (let i = 0; i < n; i++) { const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); RAIL.S.push({ x: a.x, z: a.z, tx: dx / l, tz: dz / l, l, y: 19, g: 0, gy: 3 + (vnoise(a.x * .004 + 7, a.z * .004 + 3) - .5) * 4 }); }
-  for (const [x, z, name] of [[coastX(0) + 10, 0, 'BAY STATION'], [coastX(170) + 11, 170, 'SOUTH SHORE'], [1480, -292, 'DOWNTOWN'], [325, 1620, 'VICE BEACH'], [-420, 800, 'COUNTY HALT']]) { let bi = 0, bd = 1e9; RAIL.S.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; bi = i; } }); RAIL.stations.push({ i: bi, name }); RAIL.stops.push(bi * RAIL.step + 15.2); } }
+  for (const [x, z, name] of [[coastX(0) + 10, 0, 'BAY STATION'], [coastX(170) + 11, 170, 'SOUTH SHORE'], [325, BZ - 140, 'VICE BEACH'], [-395, 640, 'COUNTY HALT']]) { let bi = 0, bd = 1e9; RAIL.S.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; bi = i; } }); RAIL.stations.push({ i: bi, name }); RAIL.stops.push(bi * RAIL.step + 15.2); } }
 const RGRID = new Map(), RC = 20;
 for (const r of ROADS) for (const s of r.S) { const k = Math.floor(s.x / RC) * 4096 + Math.floor(s.z / RC); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(s); }
 function nearRoad(x, z) { // distance to the nearest road edge, and that road sample
@@ -763,8 +761,8 @@ function hvault(F, d, x, z, w, time, label, alongX = true) { d.vault = { p: hw(F
 function hfront(F, name, bg, fg, y, w) { signAt(F, name, 0, y, F.D / 2 + .08, w, 1.0, bg, fg); }
 function hlamp(F, x, z) { F.box(x, 3.06, z, .45, .07, .45, LAMP); const p = F.w(x, 2.7, z); LSPOTS.push([p.x, p.y, p.z, 0, 0xfff0d0]); }
 { const stone = 0xd9d2c0, steel = 0x8f959c; let F;
-  if ((F = hsite(RD.DM, 45, 6, 24, 18))) bank(F, hplace(F, 'First Island Bank', 4), { big: true, H: 5.6, wall: stone, trim: 0xe8e2d2, floor: 0xcfc8b8, name: 'FIRST ISLAND BANK', signW: 13, signBg: '#e8e2d2', signFg: '#2b2d31', cols: [-10.5, -7, -3.5, 3.5, 7, 10.5], flag: 0x7a1f2c });
-  if ((F = hsite(RD.DM, 125, 6, 28, 18))) { const W = 28, D = 18, fz = D / 2, d = hplace(F, 'Island Museum', 3), wall = 0xe9e4d8; // one long gallery: cases down the middle, paintings on the back wall
+  if (RD.DM && (F = hsite(RD.DM, 45, 6, 24, 18))) bank(F, hplace(F, 'First Island Bank', 4), { big: true, H: 5.6, wall: stone, trim: 0xe8e2d2, floor: 0xcfc8b8, name: 'FIRST ISLAND BANK', signW: 13, signBg: '#e8e2d2', signFg: '#2b2d31', cols: [-10.5, -7, -3.5, 3.5, 7, 10.5], flag: 0x7a1f2c });
+  if (RD.DM && (F = hsite(RD.DM, 125, 6, 28, 18))) { const W = 28, D = 18, fz = D / 2, d = hplace(F, 'Island Museum', 3), wall = 0xe9e4d8; // one long gallery: cases down the middle, paintings on the back wall
     F.paint(g => { g.fillStyle = '#b9b3a4'; g.fillRect(-W / 2 - 1, fz, W + 2, 8.6); }); F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); ROOMLIGHT = GALLERY; shell(F, 0, 0, W, D, 6, wall, [[0, 3]], 0x6b5a48); F.box(0, 6.3, 0, W + .8, .6, D + .8, 0xbdb6a4, true);
     for (const x of [-11, -7, -3, 3, 7, 11]) F.box(x, 3, fz + 1.2, .7, 6, .7, 0xf0ebe0, true); F.box(0, 5.6, fz + 1.2, W + .4, .9, 1.6, 0xf0ebe0); signAt(F, 'ISLAND MUSEUM', 0, 5.6, fz + 2.02, 12, .8, '#f0ebe0', '#5a2a12'); for (const s of [-1, 1]) F.box(s * (W / 2 + .12), 3.2, 3, .12, 3.6, 1.6, [0x8a1f2c, 0x1f4f8a][(s + 1) / 2]);
     pedestal(F, d, 0, 0, 'idol', 1.1, .9); pedestal(F, d, -5, 1.5, 'crown'); pedestal(F, d, 5, 1.5, 'vase'); pedestal(F, d, -9.5, -2, 'gem'); pedestal(F, d, 9.5, -2, 'gem'); pedestal(F, d, -5, -4, 'vase'); pedestal(F, d, 5, -4, 'gem');
@@ -794,15 +792,15 @@ function gunShop(r, base) { const F = hsite(r, base, 5, 14, 10); if (!F) return;
   for (const s of [-1, 1]) F.box(s * 5.6, 1.0, 1.5, 1.2, 2.0, 2.4, 0x3a3d33, true);
   register(F, 3.6, -2.4); rug(F, 0, 1.2, 4, 3, 0x3a3d33, 0x23261f); F.box(-5.2, 2.75, -fz + .3, 2.2, 1.1, .04, 0x7a1f2c); F.box(-5.2, 2.75, -fz + .31, 2.2, .37, .04, 0xf4f1e8); for (let j = 0; j < 4; j++) { F.box(-3.6 + j * .5, .45, 3.9, .44, .6, .6, 0x4a5a3a, true); F.box(3.6 - j * .5, .45, 3.9, .44, .6, .6, 0x6b4f3a, true); } cam(F, 6.3, 2.95, 4.3); wbin(F, 1.6, 4.4); signAt(F, 'NO LOADED WEAPONS', 4.6, 2.7, -fz + .33, 2.6, .34, '#e8c64a', '#23261f');
   GSHOPS.push({ kind: 'legal', name: 'Island Arms', x: c.x, y: c.y, z: c.z, yaw: F.yaw, buy: hw(F, 0, .13, -1.3), post: hw(F, 0, 0, -3.5), rack: [-4.4, 1.25, -fz + .42, 1.25, .5] }); }
-gunShop(RD.A, nearestI(RD.A, -30, 190)); gunShop(RD.DC, 45); gunShop(RD.BC, 95);
+gunShop(RD.A, nearestI(RD.A, -30, 190)); gunShop(RD.BC, 95);
 function dealerSpot(p, yaw, name, stock) { FOOT.push([p[0], p[2], 7]); GSHOPS.push({ kind: 'illegal', name, x: p[0], y: p[1], z: p[2], yaw, stock, buy: p, post: p }); }
 { const q = DRAIN.S.reduce((a, b) => Math.hypot(b[0] + 127, b[1] - 92) < Math.hypot(a[0] + 127, a[1] - 92) ? b : a); dealerSpot([q[0] + 2.5, terrainH(q[0] + 2.5, q[1]), q[1]], 0, 'Storm Drain Dealer', 'drain'); } // under the boulevard bridge
-for (const k of ['DM', 'DL', 'DC']) placeBlocks(RD[k], 'down'); placeBlocks(RD.BO, 'vice'); placeBlocks(RD.BC, 'vice'); placeBlocks(RD.W1, 'ind');
+placeBlocks(RD.BO, 'vice'); placeBlocks(RD.BC, 'vice'); placeBlocks(RD.W1, 'ind');
 { // the beach: umbrellas and towels on the sand, lifeguard huts, a line of palms and a pier out over the water
   const UC = [0xe8483a, 0x2f8fd0, 0xf2c230, 0xf7f4ec, 0x35b06a];
   for (let k = 0; k < 54; k++) { const x = -272 + rnd() * 544, z = 1747 + rnd() * 24; if (Math.abs(x - 70) < 6) continue; const F = lotFrame(x, terrainH(x, z), z, rnd() * 6); F.box(0, 1.1, 0, .07, 2.2, .07, 0xf7f4ec); F.geo(CYL, 0, 2.2, 0, 2.7, .16, 2.7, pick(UC)); F.box(1.3, .04, 0, .8, .05, 1.9, pick(UC)); }
   for (const x of [-190, -40, 170]) { const F = lotFrame(x, terrainH(x, 1744), 1744, 0); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) F.box(a * 1.1, .9, b * 1.1, .16, 1.8, .16, 0x8a6a48, true); F.box(0, 1.85, 0, 2.8, .14, 2.8, 0xf7f4ec, true); F.box(0, 2.75, -.2, 2.2, 1.7, 2, 0xe8483a, true); F.box(0, 3.68, -.2, 2.6, .14, 2.5, 0xf7f4ec); }
-  for (let x = -270; x <= 270; x += 19) if (Math.abs(x - 70) > 8) tree(x + rnd() * 4, 1737 + rnd() * 4, true);
+  for (let x = -270; x <= 270; x += 19) if (Math.abs(x - 70) > 8) tree(x + rnd() * 4, BZ - 23 + rnd() * 4, true);
   const F = lotFrame(70, 2, 1815, 0); F.box(0, -.2, 0, 6, .4, 150, 0x8a6a48, true); for (const e of [-1, 1]) { F.box(e * 2.9, .55, 0, .12, .12, 150, 0x6b5138); F.box(e * 2.9, .3, 0, .1, .9, 150, 0x6b5138, true); for (let z = -70; z <= 74; z += 12) F.box(e * 2.5, -5, z, .4, 10, .4, 0x6b5138); } F.box(0, 1.6, 68, 5, 3.2, 6, 0xf7f4ec, true); F.box(0, 3.3, 68, 6, .2, 7, 0xe8483a);
 } placeBlocks(RD.W2, 'ind'); { const pm = (k, z, r) => park((arcX(k, z) + arcX(k + 1, z)) / 2, z, r); pm(0, 3, 17); pm(3, -30, 17); pm(0, -234, 15); pm(0, 236, 15); pm(5, -45, 18); }
 for (const k of ['R3', 'R6', 'B', 'A', 'H', 'HW', 'OD', 'S1', 'PS', 'F5', 'E1', 'D1', 'N0', 'N1a', 'N1b', 'N2', 'C3', 'C5', 'S6', 'S7a', 'S7b', 'S8']) placeHouses(RD[k]);
