@@ -7,10 +7,50 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; font-family: "Segoe UI", system-ui, sans-serif; color: #e8eaee; }
   canvas { display: block; }
-  #load { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0d10; z-index: 10; font-size: 14px; color: #9aa3b2; letter-spacing: 2px; }
-  body.incut #hud, body.incut #hradar, body.incut #xh, body.incut #hprompt, body.incut #hbag, body.incut #hzone, body.incut #hveh, body.incut #hmsg, body.incut #hshop, body.incut #hhit, body.incut #mobj, body.incut #phcv, body.incut #phtoast, body.incut #phbadge, body.incut #hqsay { display: none !important; }
-body.incam #hud, body.incam #hradar, body.incam #xh, body.incam #hprompt, body.incam #hbag, body.incam #hzone, body.incam #hveh, body.incam #hmsg, body.incam #hshop, body.incam #hhit, body.incam #mobj, body.incam #phcv, body.incam #phtoast, body.incam #phbadge, body.incam #hqsay { display: none !important; }
-  #load b { display: block; font-size: 28px; color: #ffd23b; letter-spacing: 4px; margin-bottom: 10px; text-align: center; }
+  #load { position: fixed; inset: 0; z-index: 30; overflow: hidden; background: #14061f; font-family: Impact, 'Arial Black', sans-serif; transition: opacity .5s; }
+  #lsc { position: absolute; inset: 0; background: linear-gradient(180deg, #2b1055 0%, #8a2d86 34%, #f0644e 60%, #ffcf6b 80%); overflow: hidden; }
+  #lsc * { position: absolute; }
+  #lsun { left: 62vw; bottom: 20vh; width: 34vh; height: 34vh; border-radius: 50%; background: radial-gradient(circle, #fff6c8 0, #ffd870 45%, rgba(255,160,80,.0) 72%); }
+  #lcity { left: 0; right: 0; bottom: 14vh; height: 30vh; width: 100vw; }
+  #lroad { left: 0; right: 0; bottom: 0; height: 15vh; background: linear-gradient(180deg, #2a1c33, #120c18); border-top: .5vh solid #4a3550; }
+  #lroad i { left: 0; top: 6.4vh; width: 240vw; height: .9vh; background: repeating-linear-gradient(90deg, #d8c98a 0 6vh, transparent 6vh 14vh); animation: lroad 1.1s linear infinite; }
+  #lfx { inset: 0; animation: lshake .47s steps(1) infinite; }
+  .lxo { left: 0; animation: lx var(--d) linear var(--w) infinite both; } .lxo.rv { animation-name: lxr; }
+  .lyo { animation: ly var(--d) linear var(--w) infinite both; }
+  .lro { animation: lr var(--rd, 1.2s) linear infinite; transform-origin: 50% 50%; position: relative !important; display: block; }
+  .lbm { border-radius: 50%; background: radial-gradient(circle, #fff 0, #ffe27a 18%, #ff8a1e 42%, rgba(190,40,0,.8) 58%, rgba(60,20,10,0) 71%); opacity: 0; animation: lboom var(--d) linear var(--w) infinite both; }
+  .lsm { border-radius: 50%; background: radial-gradient(circle, rgba(40,30,45,.85) 0, rgba(40,30,45,0) 70%); opacity: 0; animation: lsmoke var(--d) linear var(--w) infinite both; }
+  .lcash { width: 3.4vh; height: 1.7vh; background: #3fae55; border: .25vh solid #1d5c2c; top: 0; animation: lfall var(--d) linear var(--w) infinite both; }
+  .lfl { animation: lflash .3s steps(1) infinite; } .lfl.b { animation-delay: .15s; }
+  .lrot { animation: lrotor .09s linear infinite alternate; transform-origin: 50% 50%; }
+  #lstars { right: 3vw; top: 3vh; font: 5vh Impact, sans-serif; color: #ffd23b; letter-spacing: .6vh; text-shadow: .3vh .3vh 0 #000; animation: lflash .5s steps(1) infinite; }
+  @keyframes lx { from { transform: translateX(-34vw); } to { transform: translateX(118vw); } }
+  @keyframes lxr { from { transform: translateX(118vw); } to { transform: translateX(-34vw); } }
+  @keyframes ly { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(.15,.55,.5,1); } 50% { transform: translateY(calc(var(--h) * -1)); animation-timing-function: cubic-bezier(.5,0,.85,.45); } 100% { transform: translateY(0); } }
+  @keyframes lr { to { transform: rotate(var(--r, 360deg)); } }
+  @keyframes lboom { 0% { transform: scale(.05); opacity: 0; } 2% { opacity: 1; } 10% { transform: scale(1); opacity: .95; } 22% { transform: scale(1.45); opacity: 0; } 100% { transform: scale(1.45); opacity: 0; } }
+  @keyframes lsmoke { 0%, 8% { transform: translateY(0) scale(.4); opacity: 0; } 14% { opacity: .9; } 55% { transform: translateY(-34vh) scale(1.7); opacity: 0; } 100% { transform: translateY(-34vh) scale(1.7); opacity: 0; } }
+  @keyframes lfall { from { transform: translateY(-8vh) rotate(0); } to { transform: translateY(108vh) rotate(700deg); } }
+  @keyframes lflash { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes lrotor { from { transform: scaleX(1); } to { transform: scaleX(.08); } }
+  @keyframes lroad { from { transform: translateX(0); } to { transform: translateX(-14vh); } }
+  @keyframes lshake { 0% { transform: translate(0, 0); } 14% { transform: translate(.5vh, -.4vh); } 28% { transform: translate(-.4vh, .3vh); } 42% { transform: translate(.2vh, .5vh); } 57% { transform: translate(-.5vh, -.2vh); } 71% { transform: translate(.3vh, .2vh); } 85% { transform: translate(-.2vh, -.4vh); } }
+  @keyframes ltip { 0% { opacity: 0; } 2%, 18% { opacity: 1; } 20%, 100% { opacity: 0; } }
+  @keyframes lblink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .15; } }
+  #ledge { position: absolute; left: 0; top: 0; bottom: 0; width: 37.2vw; min-width: 372px; background: #ffd23b; clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); }
+  #lpan { position: absolute; left: 0; top: 0; bottom: 0; width: 36.5vw; min-width: 365px; background: linear-gradient(180deg, #1b0830 0%, #2f0d45 55%, #0b0d10 100%); clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); }
+  #llogo { position: absolute; left: 2.6vw; top: 6vh; transform: skewY(-4deg); transform-origin: 0 0; }
+  #llogo b { display: block; font: 400 5.7vw/0.95 Impact, 'Arial Black', sans-serif; color: #ffd23b; letter-spacing: .1vw; -webkit-text-stroke: .2vw #000; paint-order: stroke fill; text-shadow: .35vw .35vw 0 #000; }
+  #llogo svg { display: block; width: 24vw; height: 3.1vw; margin: .1vw 0 0 .2vw; }
+  #llogo span { display: block; font: 400 2.5vw/1 Impact, 'Arial Black', sans-serif; color: #fff; letter-spacing: .62vw; text-shadow: .22vw .22vw 0 #000; margin-left: .3vw; white-space: nowrap; }
+  #ltips { position: absolute; left: 2.8vw; bottom: 15vh; width: 17vw; min-width: 200px; height: 12vh; font: 600 2.1vh/1.35 'Segoe UI', system-ui, sans-serif; color: #e9defa; }
+  #ltips div { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; animation: ltip 30s linear infinite both; } #ltips b { color: #ffd23b; }
+  #lbar { position: absolute; left: 2.8vw; bottom: 6vh; width: 17vw; min-width: 200px; }
+  #lbar .t { display: flex; justify-content: space-between; font: 400 2.6vh/1 Impact, 'Arial Black', sans-serif; color: #fff; letter-spacing: .25vh; margin-bottom: 1vh; text-shadow: .25vh .25vh 0 #000; }
+  #lbar .k { height: 1.8vh; background: rgba(255,255,255,.14); border: .3vh solid #000; outline: .2vh solid rgba(255,255,255,.25); overflow: hidden; }
+  #lfill { height: 100%; background: linear-gradient(90deg, #ffd23b, #ff7a3b); transform: scaleX(0); transform-origin: 0 50%; transition: transform .35s linear; }
+  #load.ready #ltxt { animation: lblink .9s steps(1) infinite; color: #ffd23b; }
+  #lden { position: absolute; left: 22vw; bottom: -1vh; height: min(71vh, 100vh - 16.5vw); filter: drop-shadow(0 0 2.4vh rgba(0,0,0,.75)); pointer-events: none; }
 </style>
 </head>
 <body>
@@ -29,7 +69,25 @@ body.incam #hud, body.incam #hradar, body.incam #xh, body.incam #hprompt, body.i
 <div id="hveh" style="position:fixed;right:4%;bottom:15%;font:italic 900 34px 'Arial Black',sans-serif;color:#36862c;pointer-events:none;z-index:5;text-shadow:2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000;opacity:0;transition:opacity .6s"></div>
 <div id="hmsg" style="position:fixed;left:0;right:0;top:38%;text-align:center;font:900 92px 'Arial Black',Impact,sans-serif;color:#c8a23a;text-shadow:5px 5px 0 #000,-3px -3px 0 #000,3px -3px 0 #000,-3px 3px 0 #000;pointer-events:none;z-index:6;display:none"></div>
 <div id="hhit" style="position:fixed;inset:0;background:radial-gradient(transparent 45%,rgba(200,0,0,.55));pointer-events:none;z-index:4;opacity:0"></div>
-<div id="load"><div><b>PHYSICK: LAST BREATH</b>LOADING THE PROVING GROUND…</div></div>
+<div id="load"><div id="lsc"><div id="lsun"></div><svg id="lcity" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="#2a1146" d="M0 300V190h40v-50h46v70h30V96h58v104h24v-64h50v84h36V60h20V30h8v30h22v150h30v-88h64v98h28V118h48v92h24v-60h60v70h34V84h56v126h28v-54h44v64h30v-90h54v80h24v-50h40v60h26V300z"/><path fill="#1a0b2e" d="M0 300v-60h70v-34h60v44h90v-70h50v60h110v-40h80v50h60v-76h70v66h120v-44h70v54h90v-30h60v40h70v40z"/></svg><div id="lroad"><i></i></div><div id="lfx"></div><div id="lstars">&#9733;&#9733;&#9733;&#9733;&#9733;&#9733;</div></div>
+<div id="ledge"></div><div id="lpan"><div id="llogo"><b>PHYSICK</b><svg viewBox="0 0 460 60"><polyline fill="none" stroke="#ff3b4e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" points="0,34 60,34 76,34 88,8 104,56 118,22 128,34 190,34 204,16 216,48 226,34 300,34 460,34"/></svg><span>LAST BREATH</span></div>
+<div id="ltips"><div><b>TIP</b> Missions are on your phone. Press T.</div><div style="animation-delay:6s"><b>TIP</b> Six stars is possible. Surviving six stars is not.</div><div style="animation-delay:12s"><b>TIP</b> The BMX goes where you look. So look where you are going.</div><div style="animation-delay:18s"><b>TIP</b> Marco is the one with the crown.</div><div style="animation-delay:24s"><b>TIP</b> The phone has a camera. V flips it for a selfie.</div></div>
+<div id="lbar"><div class="t"><span id="ltxt">LOADING</span><span id="lpc">0%</span></div><div class="k"><div id="lfill"></div></div></div></div><img id="lden" src="tex/dennis.png" alt="">
+<script>(function () { /* the mayhem is all CSS transforms, so it keeps moving while the game is busy building the city */
+  var fx = document.getElementById('lfx'), R = function (a, b) { return a + Math.random() * (b - a); };
+  var car = function (c, cop) { return '<svg viewBox="0 0 120 50" style="width:26vh;height:10.8vh;position:relative;display:block"><polygon points="4,34 8,22 34,20 46,8 82,8 96,20 114,24 116,34 110,38 10,38" fill="' + c + '" stroke="#000" stroke-width="1.5"/><polygon points="48,11 62,11 62,20 38,20" fill="#1b2233"/><polygon points="66,11 80,11 92,20 66,20" fill="#1b2233"/>' + (cop ? '<rect class="lfl" x="54" y="2.5" width="9" height="5.5" fill="#ff2030"/><rect class="lfl b" x="63" y="2.5" width="9" height="5.5" fill="#2a6bff"/><rect x="34" y="24" width="52" height="7" fill="#fff"/>' : '') + '<circle cx="30" cy="38" r="9" fill="#111"/><circle cx="30" cy="38" r="3.5" fill="#aaa"/><circle cx="92" cy="38" r="9" fill="#111"/><circle cx="92" cy="38" r="3.5" fill="#aaa"/><rect x="111" y="25" width="5" height="4" fill="#ffe9a0"/></svg>'; };
+  var guy = function (c) { return '<svg viewBox="0 0 44 60" style="width:8vh;height:11vh;position:relative;display:block" fill="none" stroke-linecap="round"><path d="M22 18 6 6M22 18 40 10" stroke="' + c + '" stroke-width="5"/><path d="M22 36 8 54M22 36 38 50" stroke="#3a3f52" stroke-width="5.5"/><path d="M22 15V36" stroke="' + c + '" stroke-width="11"/><circle cx="22" cy="7" r="6" fill="#e0b08c" stroke="#000" stroke-width="1"/></svg>'; };
+  var misc = { couch: '<svg viewBox="0 0 80 44" style="width:16vh;height:8.8vh;position:relative;display:block"><rect x="4" y="4" width="72" height="22" rx="5" fill="#8a3d2c" stroke="#000"/><rect x="2" y="18" width="12" height="20" rx="4" fill="#a34a36" stroke="#000"/><rect x="66" y="18" width="12" height="20" rx="4" fill="#a34a36" stroke="#000"/><rect x="12" y="24" width="56" height="13" fill="#b9573f" stroke="#000"/></svg>', cone: '<svg viewBox="0 0 30 34" style="width:6vh;height:6.8vh;position:relative;display:block"><polygon points="15,2 24,28 6,28" fill="#ff7a1a" stroke="#000"/><rect x="2" y="28" width="26" height="4" fill="#ff7a1a" stroke="#000"/><polygon points="11.5,13 18.5,13 20,18 10,18" fill="#fff"/></svg>', bmx: '<svg viewBox="0 0 70 44" style="width:14vh;height:8.8vh;position:relative;display:block" fill="none" stroke="#7a3cc0" stroke-width="3"><circle cx="13" cy="30" r="11" stroke="#111"/><circle cx="57" cy="30" r="11" stroke="#111"/><path d="M13 30 28 12H48L57 30M28 12 34 30H13M34 30 48 12M48 12 46 4h8"/></svg>', wheel: '<svg viewBox="0 0 24 24" style="width:5vh;height:5vh;position:relative;display:block"><circle cx="12" cy="12" r="10" fill="#111"/><circle cx="12" cy="12" r="4" fill="#aaa"/></svg>' };
+  var fly = function (inner, o) { var e = document.createElement('div'); e.className = 'lxo' + (o.rv ? ' rv' : ''); e.style.cssText = 'bottom:' + o.b + 'vh;--d:' + o.d + 's;--w:' + o.w + 's'; e.innerHTML = '<div class="lyo" style="--h:' + o.h + 'vh;--d:' + (o.yd || o.d) + 's;--w:' + o.w + 's;position:relative"><div class="lro" style="--rd:' + o.r + 's;--r:' + (o.rv ? -360 : 360) + 'deg' + (o.s ? ';zoom:' + o.s : '') + '">' + inner + '</div></div>'; fx.appendChild(e); };
+  var cols = ['#c8262c', '#e8b923', '#2f7fd6', '#5b2a86', '#3fae55', '#e9e6df', '#ff7a3b'], i;
+  for (i = 0; i < 7; i++) fly(car(cols[i]), { b: R(10, 26), h: R(34, 62), d: R(3.2, 5.4), w: -R(0, 6), r: R(.7, 1.6), rv: i % 3 === 1, s: R(.75, 1.15) });
+  for (i = 0; i < 7; i++) fly(guy(cols[(i + 2) % 7]), { b: R(10, 30), h: R(30, 60), d: R(2.6, 4.6), w: -R(0, 5), r: R(.5, 1.1), rv: i % 2 === 1 });
+  fly(misc.couch, { b: 14, h: 52, d: 4.8, w: -1.2, r: 1.3 }); fly(misc.cone, { b: 12, h: 60, d: 3.1, w: -2, r: .6, rv: 1 }); fly(misc.cone, { b: 12, h: 40, d: 3.7, w: -.4, r: .5 }); fly(misc.bmx, { b: 12, h: 46, d: 4.1, w: -3, r: .9 }); fly(misc.wheel, { b: 9, h: 30, d: 2.4, yd: .8, w: -1, r: .5 }); fly(misc.wheel, { b: 9, h: 22, d: 3, yd: .6, w: -2.2, r: .4, rv: 1 });
+  fly(car('#e8b923'), { b: 4.5, h: 1.2, d: 2.6, yd: .22, w: -.3, r: 1e6 }); fly(car('#1b1d24', 1), { b: 4.5, h: 1, d: 2.6, yd: .2, w: -.75, r: 1e6 }); fly(car('#1b1d24', 1), { b: 3.4, h: 1.2, d: 2.6, yd: .24, w: -1.15, r: 1e6 });
+  for (i = 0; i < 9; i++) { var x = R(40, 94), y = i < 6 ? R(8, 16) : R(30, 62), z = R(22, 40), d = R(2.4, 4.4), w = -R(0, 4), b = document.createElement('div'), m = document.createElement('div'); m.className = 'lsm'; m.style.cssText = 'left:' + (x - z * .28) + 'vw;bottom:' + (y + 4) + 'vh;width:' + z + 'vh;height:' + z + 'vh;--d:' + d + 's;--w:' + w + 's'; fx.appendChild(m); b.className = 'lbm'; b.style.cssText = 'left:' + (x - z * .28) + 'vw;bottom:' + (y - z * .3) + 'vh;width:' + z + 'vh;height:' + z + 'vh;--d:' + d + 's;--w:' + w + 's'; fx.appendChild(b); }
+  for (i = 0; i < 16; i++) { var c = document.createElement('div'); c.className = 'lcash'; c.style.cssText = 'left:' + R(38, 98) + 'vw;--d:' + R(2.6, 5) + 's;--w:' + -R(0, 5) + 's'; fx.appendChild(c); }
+  var h = document.createElement('div'); h.className = 'lxo rv'; h.style.cssText = 'top:9vh;--d:9s;--w:-2s'; h.innerHTML = '<svg viewBox="0 0 150 120" style="width:30vh;height:24vh;position:relative;display:block"><polygon points="52,34 20,120 96,120" fill="rgba(255,240,170,.22)"/><ellipse cx="56" cy="24" rx="26" ry="12" fill="#14161c" stroke="#000"/><rect x="78" y="20" width="60" height="5" fill="#14161c"/><polygon points="134,10 142,10 140,26 132,26" fill="#14161c"/><rect x="40" y="16" width="14" height="9" fill="#7fb6e8"/><rect class="lrot" x="6" y="7" width="100" height="3" fill="#222"/><rect x="54" y="8" width="4" height="6" fill="#222"/></svg>'; fx.appendChild(h);
+})();</script></div>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -43,11 +101,20 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-await RAPIER.init();
+// ---- loading screen: a real progress bar; loadStep also lets the page paint between the heavy build stages
+const LDP = [0,0,[0.62, 'POURING ASPHALT', 0.63, 200],0,[0.63, 'RAISING HILLS', 0.64, 200],0,0,0,0,0,0,[0.64, 'BUILDING THE TOWN', 0.66, 300],0,[0.66, 'OPENING SHOPS', 0.68, 250],0,0,0,[0.68, 'PLANTING PALMS', 0.74, 900],[0.74, 'PAINTING THE MAP', 0.82, 1100],[0.82, 'PARKING CARS BADLY', 0.84, 200],0,0,0,0,0,0,0,0,0,0,[0.84, 'BRIBING THE POLICE', 0.86, 250],0,0,0,0,0,0,0,0,0,0,0,0,0,0,[0.86, 'WAKING UP DENNIS', 0.99, 2400],0];
+const LD = { el: document.getElementById('load'), bar: document.getElementById('lfill'), pc: document.getElementById('lpc'), tx: document.getElementById('ltxt'), p: 0, log: [] };
+function loadSet(p, t) { LD.p = Math.max(LD.p, Math.min(1, p)); LD.bar.style.transition = ''; LD.bar.style.transform = 'scaleX(' + LD.p + ')'; LD.pc.textContent = Math.round(LD.p * 100) + '%'; if (t) LD.tx.textContent = t; }
+function loadStep(p, t, nx, ms) { LD.log.push([p, performance.now()]); loadSet(p, t); if (nx) { LD.bar.offsetWidth; LD.bar.style.transition = 'transform ' + ms + 'ms linear'; LD.bar.style.transform = 'scaleX(' + nx + ')'; } /* glide towards the next checkpoint while the build blocks the page */ return navigator.webdriver ? undefined : new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 90); }); }
+function loadDone(first, go) { loadSet(1, first ? 'PRESS ANY KEY' : 'READY'); const el = LD.el, out = () => { el.style.opacity = 0; el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 550); };
+  if (navigator.webdriver) return el.remove(); if (!first) return void setTimeout(out, 700); el.classList.add('ready'); const k = () => { removeEventListener('keydown', k, true); removeEventListener('mousedown', k, true); out(); go(); }; addEventListener('keydown', k, true); addEventListener('mousedown', k, true); }
+loadSet(.02, 'LOADING');
+await RAPIER.init(); await loadStep(.04, 'LOADING MODELS');
 
-const GLB = {}; { const L = new GLTFLoader(); [GLB.crowbar, GLB.sci, GLB.cit, GLB.wpn] = await Promise.all([L.loadAsync('models/crowbar.glb'), L.loadAsync('models/scientist.glb'), L.loadAsync('models/citizens.glb'), L.loadAsync('models/weapons.glb')]); }
+const GLB = {}; { const L = new GLTFLoader(); const sz = [286560, 1592712, 7986904, 8651120], got = [0, 0, 0, 0], pg = i => e => { got[i] = Math.min(sz[i], e.loaded || 0); loadSet(.04 + .5 * (got[0] + got[1] + got[2] + got[3]) / 18517296); };
+  [GLB.crowbar, GLB.sci, GLB.cit, GLB.wpn] = await Promise.all([L.loadAsync('models/crowbar.glb', pg(0)), L.loadAsync('models/scientist.glb', pg(1)), L.loadAsync('models/citizens.glb', pg(2)), L.loadAsync('models/weapons.glb', pg(3))]); await loadStep(.54, 'LOADING TEXTURES'); }
 // surface textures: tiled at real-world size and multiplied over the painted / vertex colours
-const TEX = {}, TAVG = {}; { const TL = new THREE.TextureLoader(), ts = await Promise.all([TL.loadAsync('tex/asphalt.jpg'), TL.loadAsync('tex/concrete.jpg'), TL.loadAsync('tex/grass.jpg'), TL.loadAsync('tex/stucco.jpg'), TL.loadAsync('tex/roof.jpg'), TL.loadAsync('tex/wood.jpg'), TL.loadAsync('tex/asphalt2.jpg'), TL.loadAsync('tex/concrete2.jpg'), TL.loadAsync('tex/ground.jpg'), TL.loadAsync('tex/plaster.jpg'), TL.loadAsync('tex/brick.jpg'), TL.loadAsync('tex/siding.jpg'), TL.loadAsync('tex/shingle.jpg'), TL.loadAsync('tex/corrugated.jpg')]);
+const TEX = {}, TAVG = {}; { const TL = new THREE.TextureLoader(); let tn = 0; const TLP = f => TL.loadAsync(f).then(t => { loadSet(.54 + .08 * ++tn / 14); return t; }), ts = await Promise.all([TLP('tex/asphalt.jpg'), TLP('tex/concrete.jpg'), TLP('tex/grass.jpg'), TLP('tex/stucco.jpg'), TLP('tex/roof.jpg'), TLP('tex/wood.jpg'), TLP('tex/asphalt2.jpg'), TLP('tex/concrete2.jpg'), TLP('tex/ground.jpg'), TLP('tex/plaster.jpg'), TLP('tex/brick.jpg'), TLP('tex/siding.jpg'), TLP('tex/shingle.jpg'), TLP('tex/corrugated.jpg')]);
   const avg = { asphalt: [61, 61, 61], concrete: [139, 139, 141], grass: [95, 118, 56], stucco: [224, 223, 221], roof: [205, 80, 53], wood: [150, 140, 132], asphalt2: [50, 49, 46], concrete2: [152, 148, 136], ground: [152, 147, 88], plaster: [191, 190, 182], brick: [133, 106, 84], siding: [202, 193, 157], shingle: [118, 69, 46], corrugated: [130, 129, 129] };
   ['asphalt', 'concrete', 'grass', 'stucco', 'roof', 'wood', 'asphalt2', 'concrete2', 'ground', 'plaster', 'brick', 'siding', 'shingle', 'corrugated'].forEach((k, i) => { const t = ts[i]; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = i > 5 || k === 'grass' || k === 'roof' ? THREE.RepeatWrapping : THREE.MirroredRepeatWrapping; t.anisotropy = 8; TEX[k] = t; TAVG[k] = new THREE.Vector3(...avg[k].map(v => Math.pow(v / 255, 2.2))); });
   // the gritty ambientCG surfaces take over from the first set (the first six stay loaded; wood is still used for fences and floors)
@@ -71,6 +138,7 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const sign = v => v < 0 ? -1 : 1;
 function note() { }
 
+await loadStep(...LDP[2]);
 // ============================================================ scene
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
@@ -118,6 +186,7 @@ const bodies = []; // { body, mesh }
 function trackBody(body, mesh) { bodies.push({ body, mesh }); scene.add(mesh); return body; }
 function syncBodies() { for (const b of bodies) { const t = b.body.translation(), r = b.body.rotation(); b.mesh.position.set(t.x, t.y, t.z); b.mesh.quaternion.set(r.x, r.y, r.z, r.w); } }
 
+await loadStep(...LDP[4]);
 // ============================================================ terrain
 const TER = { size: 600, n: 240 }; TER.step = TER.size / TER.n; const HALF = TER.size / 2;
 function h2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
@@ -633,6 +702,7 @@ function hlamp(F, x, z) { F.box(x, 3.06, z, .45, .07, .45, LAMP); const p = F.w(
     hvault(F, d, 6.5, -2, 1.8, 12, 'cage lock'); for (let k = 0; k < 8; k++) d.loot.push({ type: 'crate', p: hw(F, 7 + (k % 4) * 1.4, .4 + (k >> 2) * .55, -6.3), yaw: F.yaw, vault: true });
     d.guards.push(hw(F, 0, 0, 5)); dealerSpot(hw(F, -W / 2 - 6, 0, -2), F.yaw, 'Dock Dealer', 'docks'); }
 }
+await loadStep(...LDP[11]);
 // ---- Island Arms: legal gun shops with a clerk behind the counter and the stock on the wall
 function gunShop(r, base) { const F = hsite(r, base, 5, 14, 10); if (!F) return; const W = 14, D = 10, fz = D / 2, c = F.w(0, 0, 0);
   F.paint(g => { g.fillStyle = '#8f8b82'; g.fillRect(-W / 2 - 1, fz, W + 2, 7.6); }); F.box(0, -1.5, 0, W, 3.2, D, 0x9a958a); ROOMLIGHT = COOL; shell(F, 0, 0, W, D, 4.2, 0x6f7a5a, [[0, 1.9]], 0x55585c); F.box(0, 4.4, 0, W + .5, .4, D + .5, 0x3a3d33, true); for (const s of [-1, 1]) F.box(s * 4.3, 1.6, fz + .04, 4.6, 2.2, .1, GLASS);
@@ -661,6 +731,7 @@ for (const r of ROADS) { if (r.kind === 'stub') continue; const main = r.kind ==
     if ((r.kind === 'res' || r.kind === 'cul') && i % 18 === 9) { const p = along(r, i, 1, r.w / 2 + 2.25); if (nearRoad(p.x, p.z).d > 1.5) { const F = lotFrame(p.x, terrainH(p.x, p.z), p.z, Math.atan2(-p.nx, -p.nz)); F.box(0, 4.2, 0, .24, 8.4, .24, 0x6b4f3a, true); F.box(0, 7.7, 0, 2.2, .14, .14, 0x6b4f3a); F.box(0, 7.1, 0, 1.5, .12, .12, 0x6b4f3a); } }
     if (r.kind === 'hill' && i % 7 === 3) { const p = along(r, i, i % 2 ? 1 : -1, r.w / 2 + 3 + rnd() * 6); if (nearRoad(p.x, p.z).d > 2 && !FOOT.some(f => Math.hypot(f[0] - p.x, f[1] - p.z) < f[2] + 2)) tree(p.x, p.z, rnd() < .3); } });
 }
+await loadStep(...LDP[13]);
 // ---- bridges: wherever a street crosses the storm drain it rides on a deck with footpaths, parapets and piers
 for (const r of ROADS) for (let i = 0; i < r.S.length - 1; i++) { const a = r.S[i], far = r.kind === 'hwy' && !a.zn && !onLand(a.x, a.z, -8), b = r.S[far ? Math.min(i + 4, r.S.length - 1) : i + 1]; if (!(a.br && b.br) || (far && i % 4)) continue; const w0 = r.w, lh = Math.hypot(b.x - a.x, b.z - a.z), l0 = Math.hypot(lh, b.h - a.h), h = (a.h + b.h) / 2, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, yw = Math.atan2(b.x - a.x, b.z - a.z), bend = Math.acos(clamp(a.tx * b.tx + a.tz * b.tz, -1, 1)) * (w0 / 2 + 3), pt = -Math.atan2(b.h - a.h, lh), up = V3(0, 20, 0).applyEuler(new THREE.Euler(pt, yw, 0, 'YXZ')), F = lotFrame(mx - up.x, h - up.y, mz - up.z, yw, pt), w = r.w, Y = 20, l = l0 + bend, /* each deck slab follows the slope of the road, so slabs meet without steps */ zn = a.zn && b.zn, out = !zn && !onLand(mx, mz);
   F.box(0, Y - .4, 0, w + (zn ? 0 : 5.6), .8, l + .2, 0x3d3e43, true); for (const e of [-1, 1]) { const q = F.w(e * (w / 2 + 1.3), 0, 0); if (zn && otherRoad(q.x, q.z, r)) continue; F.box(e * (w / 2 + 1.3), zn ? Y - .33 : Y + .07, 0, 2.6, zn ? .94 : .14, l + .2, 0xb3afa4, true); if (zn || far) continue; F.box(e * (w / 2 + 2.66), Y + .62, 0, .3, 1.24, l + .2, 0x9a968c, true); F.box(e * (w / 2 + 2.66), Y - .55, 0, .34, .5, l + .2, 0x8c877c); }
@@ -720,6 +791,7 @@ function farm(r, i, side) { if (!r.S[i]) return; const p = along(r, i, side, 48)
   for (const e of [-1, 1]) { F.box(e * 18, .7, 0, .1, .12, 28, 0x8a6a48); F.box(e * 18, .35, 0, .1, .1, 28, 0x8a6a48); for (let k = -14; k <= 14; k += 4) F.box(e * 18, .45, k, .16, .9, .16, 0x8a6a48); } F.box(0, .7, -14, 36, .12, .1, 0x8a6a48); for (let k = 0; k < 4; k++) F.box(-1 + k * 1.5, .45, 8 + (k % 2), 1.3, .9, .9, 0xd8c070, true);
 }
 for (const [k, i, sd] of [['HS', 150, 1], ['HS', 300, -1], ['HS', 440, 1], ['HS', 570, -1], ['HS', 660, 1], ['HE', 140, -1], ['HE', 290, 1], ['HE', 420, -1]]) farm(RD[k], i, sd);
+await loadStep(...LDP[17]);
 // ---- whatever grass is still empty gets trees and bushes
 for (const R of [266, 279, 291]) for (let t = -R; t < R; t += 10) for (const [x0, z0] of [[t, -R], [R, t], [-t, R], [-R, -t]]) { const x = x0 + (rnd() - .5) * 6, z = z0 + (rnd() - .5) * 6; if (drainD(x, z) < 24) continue; const n = nearRoad(x, z); if (n && n.d < 5) continue; if (FOOT.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 4)) continue; tree(x, z, rnd() < .12); } // a tree line round the edge of the map
 for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15) { const x = gx + (rnd() - .5) * 9, z = gz + (rnd() - .5) * 9; if (Math.abs(x - LOT.x) < LOT.hx + 10 && Math.abs(z - LOT.z) < LOT.hz + 10) continue; if (drainD(x, z) < 24) continue; const n = nearRoad(x, z); if (n && n.d < 6) continue; if (FOOT.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 5)) continue;
@@ -766,6 +838,7 @@ for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15
       geos.forEach((cg, i) => cg.setAttribute(nm, new THREE.BufferAttribute(out[i], A.itemSize, A.normalized))); }
     for (const cg of geos) { cg.computeBoundingSphere(); const m = new THREE.Mesh(cg, cmat), b = cg.boundingSphere; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); cg.computeBoundingBox(); CHUNKS.push({ m, x: b.center.x, z: b.center.z, r: b.radius, far: cg.boundingBox.max.y - cg.boundingBox.min.y > 24 ? 1e9 : 930 }); }
     g.dispose(); } }
+await loadStep(...LDP[18]);
 // ---- paint the map: base land first, then everything the plots drew, then the roads on top
 { const g = G2; g.globalCompositeOperation = 'destination-over'; // land goes under what the plots already painted
   for (let k = 0; k < 26000; k++) { g.fillStyle = `rgba(${90 + Math.random() * 50 | 0},${105 + Math.random() * 45 | 0},${50 + Math.random() * 30 | 0},.35)`; const s = 4 + Math.random() * 22; g.fillRect(Math.random() * 4096, Math.random() * 4096, s, s); }
@@ -802,6 +875,7 @@ for (let gx = -284; gx <= 284; gx += 15) for (let gz = -284; gz <= 284; gz += 15
   const mt = new THREE.DataTexture(out, N, N, THREE.RGBAFormat); mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter; mt.generateMipmaps = true; mt.needsUpdate = true; maskU.value = mt;
 }
 buildGround(); buildZones(); buildCounty();
+await loadStep(...LDP[19]);
 // ---- footpath spots people walk between
 const SPOTS = [];
 for (const r of ROADS) { r.sw = { 1: [], '-1': [] }; if (r.kind === 'hill' || r.kind === 'stub' || r.kind === 'hwy') continue; for (const side of [1, -1]) r.S.forEach((s, i) => { const p = along(r, i, side, r.w / 2 + 1.25), ok = nearRoad(p.x, p.z).d > .95 && onLand(p.x, p.z, 50, 8); r.sw[side][i] = ok ? [p.x, p.z] : null; if (ok) SPOTS.push({ r, i, side }); }); }
@@ -1542,6 +1616,7 @@ function sunUpdate(dt) {
   const s = _v.copy(SUN.core.position).project(camera), on = facing > 0 && Math.abs(s.x) < 1.4 && Math.abs(s.y) < 1.4, th = Math.tan(camera.fov * Math.PI / 360), fade = on ? v * clamp(1.4 - Math.hypot(s.x, s.y), 0, 1) : 0;
   for (const g of SUN.ghosts) { g.position.set(s.x * g.userData.k * th * camera.aspect, s.y * g.userData.k * th, -1); g.material.opacity = fade * .22; }
 }
+await loadStep(...LDP[30]);
 // ============================================================ traffic: cars that follow the streets, and parked cars; all become loose wrecks when hit hard
 const TRAF = [], TRAF_N = 14, TCOL = [0xb8bcc2, 0x2b2d31, 0xe9e6dc, 0x7a1f1c, 0x24406b, 0x2f5d3a, 0xc9a23a, 0x6b6f76, 0x8a5a2c, 0x3f7f8a, 0x101114];
 function partsGeo(parts, colored) { const pos = [], col = [], m = new THREE.Matrix4(), v = V3(), c = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -2303,6 +2378,7 @@ function misState(M) { return MIS.on && MIS.id === M.id ? 'In progress' : misLoc
 const MISSIONS = [{ id: 1, name: 'LOOSE CHANGE', where: 'Strip mall', pay: 300, at: () => MALLF.w(18.4, 0, 14) }, { id: 2, name: 'TAG TEAM', where: 'The court', pay: 250, at: () => HQ.w(-2.5, 0, -7) }];
 function gndAt(x, z, y0) { const g = y0 ?? terrainH(x, z) + 2.5, h = world.castRay(new RAPIER.Ray({ x: x + .011, y: g, z: z + .013 }, { x: 0, y: -1, z: 0 }), 8, true, undefined, undefined, undefined, undefined, c => c.parent().isFixed()); return h ? g - h.timeOfImpact : terrainH(x, z); }
 function crewSay(name, text, sec = 4.5) { HQ.el.style.bottom = '21%'; HQ.el.innerHTML = '<span style="color:#c58cff">' + name.toUpperCase() + ':</span> ' + text; HQ.el.style.display = 'block'; HQ.sayT = sec; }
+await loadStep(...LDP[45]);
 // ============================================================ mission 2: Tag Team
 const TAG = { built: false, tags: [], crew: [], rivals: [], trail: [], near: null, pr: '', chase: false };
 const TAGDEF = [{ o: [-59.4, 76.7], d: [.99, -.12] }, { o: [-26, 19.2], d: [-.99, .13] }, { o: [-205, 208], d: [-.68, -.73] }];
@@ -2380,14 +2456,13 @@ SCENES.crew = { len: 22.8, fn: cutCrew, at: () => [HQ.x, HQ.z], cues: [[2.5, 'pu
 { for (const [x, z, ry, col] of [[-3.4, 3.2, .9, 0x5b2a86], [-4.3, 1.9, 1.1, 0x2a2c33]]) { const p = HQ.w(x, 0, z); bmxAdd(p.x, gndAt(p.x, p.z), p.z, HQ.yaw + ry, col); } }
 hqUnlock(false); // the court is open from the start: missions are side jobs, nothing is locked behind them
 
-$('load').remove(); resetCar(); car.camH = undefined; streamStep(true); streamBodies(); chunkCull(); frame();
+resetCar(); car.camH = undefined; streamStep(true); streamBodies(); chunkCull(); frame();
 // the opening scene plays the first time; a key press is needed first so the sound is allowed to start. O replays it.
-if (!navigator.webdriver) { let seen = false; try { seen = !!localStorage.getItem('lb_intro'); } catch (e) { } if (!seen) { const g = document.createElement('div'); g.style.cssText = 'position:fixed;inset:0;z-index:30;background:#000;display:grid;place-items:center;text-align:center;font:900 3vh "Arial Black",sans-serif;color:#aaa;letter-spacing:.3vh'; g.innerHTML = '<div><div style="font:900 14vh Impact,sans-serif;color:#ffd23b;letter-spacing:1vh">PHYSICK</div><div style="font:900 7vh Impact,sans-serif;color:#fff;letter-spacing:1.4vh;margin-bottom:6vh">LAST BREATH</div>PRESS ANY KEY</div>'; document.body.appendChild(g);
-    const go = () => { removeEventListener('keydown', go, true); removeEventListener('mousedown', go, true); g.remove(); initAudio(); cutStart(); }; addEventListener('keydown', go, true); addEventListener('mousedown', go, true); } }
+{ let seen = false; try { seen = !!localStorage.getItem('lb_intro'); } catch (e) { } loadDone(!seen, () => { initAudio(); cutStart(); }); }
 
 
 // test hooks
-window.LB2 = { BMX, TAG, MISSIONS, tagSet, tagUpdate, bmxUse, bmxOff, gndAt, HQ, PHONE, CONTACTS, hqUnlock, hqUpdate, hqUse, phoneToggle, phoneKey, phoneUpdate, phoneMsg, SCENES, MIS, misBegin, misSet, missionUpdate, DOCKF, MARTF, HEISTHIT: heistHit, WBY, CUT, cutActor, cutPose, CITS, cutStart, cutEnd, cutSeek: (t, name = 'intro') => { if (!CUT.on || CUT.name !== name) { if (CUT.on) { CUT.on = false; } cutStart(name, true); } CUT.manual = true; CUT.t = t; }, MALLF, STREAM, CHUNKS, streamStep, streamBodies, chunkCull, GSHOPS, SHOP, openShop, shopKey, closeShop, CARTYPES, INTR, relight: () => { lpoolT = 0; lightsUpdate(); }, AC, initAudio, HEIST, heistUse, heistHit, tripAlarm, heistUpdate, RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
+window.LB2 = { LD, BMX, TAG, MISSIONS, tagSet, tagUpdate, bmxUse, bmxOff, gndAt, HQ, PHONE, CONTACTS, hqUnlock, hqUpdate, hqUse, phoneToggle, phoneKey, phoneUpdate, phoneMsg, SCENES, MIS, misBegin, misSet, missionUpdate, DOCKF, MARTF, HEISTHIT: heistHit, WBY, CUT, cutActor, cutPose, CITS, cutStart, cutEnd, cutSeek: (t, name = 'intro') => { if (!CUT.on || CUT.name !== name) { if (CUT.on) { CUT.on = false; } cutStart(name, true); } CUT.manual = true; CUT.t = t; }, MALLF, STREAM, CHUNKS, streamStep, streamBodies, chunkCull, GSHOPS, SHOP, openShop, shopKey, closeShop, CARTYPES, INTR, relight: () => { lpoolT = 0; lightsUpdate(); }, AC, initAudio, HEIST, heistUse, heistHit, tripAlarm, heistUpdate, RIDE, trainStep, railAt, railRelease, FARMS, countyH, countyCol, shoreD, isSea, CTY, fieldAt, terrainH2: terrainH, takeCar, TPL, ITEMMESH, ZONES, herePos, FOLLOW, spawnTraffic, npcUpdate, WANT, crime, spawnCop, spawnCopCar, hurtPlayer, CASH, wantedUpdate, DRAIN, drainD, groundH, WEAPONS, CITS, cycleCat, toggleZoom, RAIL, TRAIN, CORO, SUN, GLOWS, LSPOTS, LPOOL, ITEMS, useKey, dropHeld, TRAF, PARKED, makeTCar, sim: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } }, render, npcUpdate, bloodUpdate, fxUpdate, sciUpdate, ROADS, RD, SPAWN, LOT, FOOT, SPOTS, nearRoad, killNPC, ragPush, V3, SCI, HP, HANDS, placeHands, PL, NPCS, TUNE, VM, attack, toggleCar, setWeapon, hurtNPC, plPos, vmCrow, PANELS, DMG, car, P, keys, world, scene, camera, renderer, resetCar, spawnProps, throwCrate, RAPIER, bodies, PROPS, terrainH, step: n => { for (let i = 0; i < n; i++) { readInput(FIXED); physicsStep(); } render(FIXED); }, setCam: m => camMode = m, orbit };
 </script>
 </body>
 </html>
