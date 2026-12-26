@@ -20,3 +20,5 @@ Only credit others models!
 - "Low poly trees, flowers and grass" by Márcio Meireles (https://sketchfab.com/marciomeireles), CC-BY-4.0: https://sketchfab.com/3d-models/low-poly-trees-flowers-and-grass-442904f26b87407d98871b50b49c4169 (textures reduced and geometry simplified for the game)
 - "Generic passenger car pack" by Comrade1280 (https://sketchfab.com/comrade1280), CC-BY-4.0: https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5 (textures reduced; paint greyed so cars can be recoloured)
 - "Bridge Road Lowpoly 2" by 00amza (https://sketchfab.com/00amza), CC-BY-4.0: https://sketchfab.com/3d-models/bridge-road-lowpoly-2-d49a8a3eeb4d4a6aae34c50017ac68a2 (textures reduced; stored in models/unused, not in the game yet)
+- "Police" by Alihan (https://sketchfab.com/BenAlihan), CC-BY-4.0: https://sketchfab.com/3d-models/police-8f939bfdf22f476d91f480f4d6f5d72a (textures reduced for the game)
+- Mission passed music: the opening of "Verified" by NonsenseNH, from the CaptchaWare soundtrack, used with the composer's permission
