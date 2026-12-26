@@ -7,6 +7,8 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; font-family: "Segoe UI", system-ui, sans-serif; color: #e8eaee; }
   canvas { display: block; }
+  body.incut #hud, body.incut #hradar, body.incut #xh, body.incut #hprompt, body.incut #hbag, body.incut #hzone, body.incut #hveh, body.incut #hmsg, body.incut #hshop, body.incut #hhit, body.incut #mobj, body.incut #phcv, body.incut #phtoast, body.incut #phbadge, body.incut #hqsay, body.incut #mname { display: none !important; }
+  body.incam #hud, body.incam #hradar, body.incam #xh, body.incam #hprompt, body.incam #hbag, body.incam #hzone, body.incam #hveh, body.incam #hmsg, body.incam #hshop, body.incam #hhit, body.incam #mobj { display: none !important; }
   #load { position: fixed; inset: 0; z-index: 30; overflow: hidden; background: #1a0f1c; font-family: Impact, 'Arial Black', sans-serif; transition: opacity .5s; }
   #lvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 38% 50%; }
   #lshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.28) 0, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,.78) 100%); }
@@ -2063,7 +2065,7 @@ function cutSound(name, vol, rate, dur) { if (!dur) return playOnce(name, vol, r
 const _cutG = new Map();
 function cutGround(x, z) { // the surface under a point, by ray: the ground mesh is coarser than the smooth ground formula, and in a car park that is the difference between standing and hovering
   const k = Math.round(x * 20) * 100003 + Math.round(z * 20); let y = _cutG.get(k); if (y !== undefined) return y; const g = terrainH(x, z), h = world.castRay(new RAPIER.Ray({ x: x + .011, y: g + 2.5, z: z + .013 }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, undefined, undefined, c => c.parent().isFixed()); y = h ? g + 2.5 - h.timeOfImpact : g; if (_cutG.size < 20000) _cutG.set(k, y); return y; }
-function cutHide() { heliOff(); for (const m of MIS.rings) m.visible = false; for (const n of NPCS) n.g.visible = false; for (const c of TRAF) c.g.visible = false; vm.visible = false; }
+function cutHide() { heliOff(); if (PHONE.vm) { PHONE.open = false; PHONE.raise = 0; PHONE.vm.visible = PHONE.tp.visible = false; PHONE.cv.style.display = 'none'; } for (const m of MIS.rings) m.visible = false; for (const n of NPCS) n.g.visible = false; for (const c of TRAF) c.g.visible = false; vm.visible = false; }
 function cutFrame(dt) { if (!CUT.manual) CUT.t += dt; const t = CUT.t; if (!CUT.manual) for (const c of CUT.cues) if (c[0] > CUT.last && c[0] <= t) cutSound(c[1], c[2] * .8, c[3], c[4]); CUT.last = t; if (t >= CUT.len) { cutEnd(); return; } CUT.sc.fn(t); }
 function cutIntro(t) {
   const F = MALLF, A = CUT.A, E = CUT.el, q = Math.floor(t * 12) / 12, X = 18.4, k = (a, b, v = t) => clamp((v - a) / (b - a), 0, 1), ez = u => u * u * (3 - 2 * u), on = (a, b, v = t) => v >= a && v < b;
@@ -2226,7 +2228,7 @@ function misSet(step) { MIS.step = step; MIS.t = 0; MIS.retry = MIS.re[1] = step
 function misFail(why) { if (!MIS.on) return; MIS.on = false; MIS.hold = MIS.id; if (MIS.id === 2) tagEnd(); MIS.tgt = null; misText(''); misBanner('MISSION FAILED', why, '#b4191d'); }
 function misPass() { const first = !MIS.d[1], pay = first ? 300 : 50; MIS.on = false; MIS.done = MIS.d[1] = true; MIS.retry = MIS.re[1] = 1; MIS.hold = 1; MIS.tgt = null; misText(''); WANT.cash += pay; playOnce('coin', .9, .8); playOnce('passed', .8); misBanner('MISSION PASSED', '+$' + pay, '#c8a23a'); if (first) { phoneLater(5, 'marco', 'Come by the court. Purple blip. Bring nothing, you have nothing.'); phoneLater(9, 'dot', 'Marco gave me your number. I am Dot. I do the books. Welcome to The Court Boys.'); } try { localStorage.setItem('lb_m1', '1'); } catch (e) { } }
 function missionUpdate(dt) {
-  if (MIS.banT > 0) { MIS.banT -= dt; if (MIS.banT <= 0) MIS.ban.style.display = 'none'; } if (MIS.nmT > 0) { MIS.nmT -= dt; if (MIS.nmT <= 0) MIS.nm.style.display = 'none'; }
+  if (MIS.banT > 0) { MIS.banT -= dt; if (MIS.banT <= 0) MIS.ban.style.display = 'none'; } if (MIS.nmT > 0 && !CUT.on) { MIS.nmT -= dt; if (MIS.nmT <= 0) MIS.nm.style.display = 'none'; }
   const hp = herePos(), foot = PL.mode === 'foot', near = (p, r) => p && Math.hypot(hp.x - p.x, hp.z - p.z) < r && Math.abs(hp.y - p.y) < 4;
   let ring = MIS.tgt; MIS.starts.length = 0;
   if (!MIS.on) { ring = null; for (const M of MISSIONS) { if (MIS.d[M.id] || misLocked(M)) continue; if (!M.p) { const a = M.at(); M.p = { x: a.x, y: a.y, z: a.z }; } const d = Math.hypot(hp.x - M.p.x, hp.z - M.p.z); if (d < 80 && !M.fix) { M.p.y = gndAt(M.p.x, M.p.z); M.fix = true; } MIS.starts.push(M.p);
