@@ -23,3 +23,5 @@ Only credit others models!
 - "Police" by Alihan (https://sketchfab.com/BenAlihan), CC-BY-4.0: https://sketchfab.com/3d-models/police-8f939bfdf22f476d91f480f4d6f5d72a (textures reduced for the game)
 - Mission passed music: the opening of "Verified" by NonsenseNH, from the CaptchaWare soundtrack, used with the composer's permission
 - "Sports Bag" by Janis Zeps (https://sketchfab.com/Zeps3D), CC-BY-4.0: https://sketchfab.com/3d-models/sports-bag-4f3da061584a4c51be8cb4a54b7586a2 (textures reduced and geometry simplified for the game)
+- Escape music (1 to 4 stars): "caffeine rush" by boksed, used with permission
+- Escape music (5 stars and up): "Chase on Fire", a commissioned remix of the chase music from Physick
