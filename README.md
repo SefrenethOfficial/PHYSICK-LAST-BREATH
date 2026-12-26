@@ -13,3 +13,8 @@ Only credit others models!
 - "Zipper" by AntumDeluge, CC0: https://opengameart.org/content/zipper
 - "Equipment Clicks II" by LFA, CC0: https://opengameart.org/content/equipment-clicks-ii
 - "Plingy Coin" by Fupi, CC0: https://opengameart.org/content/plingy-coin
+- "Swat" by doctortex (https://sketchfab.com/doctortex), CC-BY-4.0: https://sketchfab.com/3d-models/swat-d821ff6ab1e4455c8313db4658a56097 (textures reduced and geometry simplified for the game)
+- "Police shield" by Ivan008 (https://sketchfab.com/hukan008), CC-BY-4.0: https://sketchfab.com/3d-models/police-shield-8c86db4c1565486f9e49edba540317b8 (textures reduced and geometry simplified for the game)
+- "Police car" by Mateusz Woliński (https://sketchfab.com/jeandiz), CC-BY-4.0: https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4 (textures reduced and geometry simplified for the game)
+- "Dolphin Helicopter (AS-365/Harbin Z-9)" by Martini-SF (https://sketchfab.com/Martini-SF), CC-BY-NC-4.0: https://sketchfab.com/3d-models/dolphin-helicopter-as-365harbin-z-9-d27aaf297dc94a3abb31571217179612 (textures reduced and geometry simplified for the game)
+- "Low poly trees, flowers and grass" by Márcio Meireles (https://sketchfab.com/marciomeireles), CC-BY-4.0: https://sketchfab.com/3d-models/low-poly-trees-flowers-and-grass-442904f26b87407d98871b50b49c4169 (textures reduced and geometry simplified for the game)
