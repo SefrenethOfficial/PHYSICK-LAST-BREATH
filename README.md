@@ -19,9 +19,10 @@ Only credit others models!
 - "Dolphin Helicopter (AS-365/Harbin Z-9)" by Martini-SF (https://sketchfab.com/Martini-SF), CC-BY-NC-4.0: https://sketchfab.com/3d-models/dolphin-helicopter-as-365harbin-z-9-d27aaf297dc94a3abb31571217179612 (textures reduced and geometry simplified for the game)
 - "Low poly trees, flowers and grass" by Márcio Meireles (https://sketchfab.com/marciomeireles), CC-BY-4.0: https://sketchfab.com/3d-models/low-poly-trees-flowers-and-grass-442904f26b87407d98871b50b49c4169 (textures reduced and geometry simplified for the game)
 - "Generic passenger car pack" by Comrade1280 (https://sketchfab.com/comrade1280), CC-BY-4.0: https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5 (textures reduced; paint greyed so cars can be recoloured)
-- "Bridge Road Lowpoly 2" by 00amza (https://sketchfab.com/00amza), CC-BY-4.0: https://sketchfab.com/3d-models/bridge-road-lowpoly-2-d49a8a3eeb4d4a6aae34c50017ac68a2 (textures reduced; stored in models/unused, not in the game yet)
+- "Bridge Road Lowpoly 2" by 00amza (https://sketchfab.com/00amza), CC-BY-4.0: https://sketchfab.com/3d-models/bridge-road-lowpoly-2-d49a8a3eeb4d4a6aae34c50017ac68a2 (textures reduced; used as Verian Bridge)
 - "Police" by Alihan (https://sketchfab.com/BenAlihan), CC-BY-4.0: https://sketchfab.com/3d-models/police-8f939bfdf22f476d91f480f4d6f5d72a (textures reduced for the game)
 - Mission passed music: the opening of "Verified" by NonsenseNH, from the CaptchaWare soundtrack, used with the composer's permission
 - "Sports Bag" by Janis Zeps (https://sketchfab.com/Zeps3D), CC-BY-4.0: https://sketchfab.com/3d-models/sports-bag-4f3da061584a4c51be8cb4a54b7586a2 (textures reduced and geometry simplified for the game)
 - Escape music (1 to 4 stars): "caffeine rush" by boksed, used with permission
 - Escape music (5 stars and up): "Chase on Fire", a commissioned remix of the chase music from Physick
+- "Awesome Face" (the face of Super Epic Fun Land) by East718, CC-BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), via Wikimedia Commons: https://commons.wikimedia.org/wiki/File:Awesome_Face.svg (tex/face.png; shown on signs, rides and the fountain ball)
