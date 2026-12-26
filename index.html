@@ -148,9 +148,9 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 let _seed = 20261; const rnd = () => { _seed |= 0; _seed = _seed + 0x6D2B79F5 | 0; let t = Math.imul(_seed ^ _seed >>> 15, 1 | _seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const pick = a => a[Math.floor(rnd() * a.length)];
 // the stunt lot: a flat tarmac yard on the south side with the ramps and crates
-const LOT = { x: 204, z: 233, hx: 44, hz: 20 };
+const LOT = { x: 175, z: 236, hx: 44, hz: 18 };
 // the Crescent: the town curves round a bay on its west side, and two storm channels run through it out to the sea
-const coastX = z => -157 - 46 * (z / 280) * (z / 280), chanZ = (k, x) => { const u = (x + 158) / 448; return (k ? 96 + 62 * u : -94 - 50 * u) + 4 * Math.sin(x * .022 + k * 2); }, BASE = 6.5;
+const BAY = { cx: -587, r: 430 }, ringX = (r, z) => BAY.cx + Math.sqrt(Math.max(r * r - z * z, r * r * .3)), coastX = z => ringX(BAY.r, z), chanZ = (k, x) => (x - BAY.cx) * (k ? .192 : -.203) + 4 * Math.sin(x * .022 + k * 2), BASE = 6.5; // the streets are rings round one centre out in the bay; the channels run out from it like spokes
 // far-off areas: each is its own flat block of land a long drive from town, reached by a highway across the void
 const ZONES = [{ name: 'beach', x: 0, z: 1760, hs: 290, y: 2 }, { name: 'downtown', x: 1480, z: 0, hs: 260, y: 3 }];
 const zoneAt = (x, z, m = 0) => ZONES.find(Z => Math.abs(x - Z.x) < Z.hs - m && Math.abs(z - Z.z) < Z.hs - m);
@@ -196,7 +196,7 @@ function road(name, kind, w, pts) {
   for (let k = 0; k < 5; k++) { const hs = r.S.map(s => s.h); r.S.forEach((s, i) => { let a = 0, m = 0; for (let j = -7; j <= 7; j++) { const q = hs[i + j]; if (q !== undefined) { a += q; m++; } } s.h = a / m; }); }
   ROADS.push(r); return r;
 }
-const ARC = [24, 84, 142, 200, 252, 312, 368, 424], arcX = (k, z) => -157 + ARC[k] - 46 * (z / 280) * (z / 280) * (1 - ARC[k] / 470);
+const ARC = [24, 84, 142, 200, 252, 312, 368, 424], arcX = (k, z) => ringX(BAY.r + ARC[k], z);
 const RUNG = [x => -264, x => lerp(chanZ(0, x) - 52, -264, .5), x => chanZ(0, x) - 52, x => chanZ(0, x) + 52, x => lerp(chanZ(0, x) + 52, chanZ(1, x) - 52, .5), x => chanZ(1, x) - 52, x => chanZ(1, x) + 52, x => lerp(chanZ(1, x) + 52, 264, .5), x => 264];
 const XP = (k, j) => { let z = 0; for (let i = 0; i < 8; i++) z = RUNG[j](arcX(k, z)); return [arcX(k, z), z]; }, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], XS = []; // XP: where arc k and cross street j meet; XS: every crossing, for levelling
 const arc = (name, kind, w, k, js) => { for (const j of js) XS.push(XP(k, j)); return road(name, kind, w, js.map(j => XP(k, j))); }, rung = (name, kind, w, j, ks) => road(name, kind, w, ks.map(k => XP(k, j)));
@@ -248,7 +248,7 @@ const RD = {
 // the elevated railway: one closed loop that leaves the slab and crosses the void on both sides
 const RAIL = { y: 19, S: [], len: 0, step: 0, stops: [], stations: [] };
 { // one loop round the island: Town (Boulevard, The Heights) -> north county -> Downtown -> the bay shore -> Vice Beach -> a bridge over the sea -> the west county -> Town
-  const pts = [[coastX(268) + 12, 268], [coastX(150) + 11, 150], [coastX(40) + 10, 40], [coastX(-40) + 10, -40], [coastX(-150) + 11, -150], [coastX(-268) + 12, -268], [-212, -345], [-196, -425], [-120, -466], [0, -462], [200, -432], [450, -400], [720, -380], [1000, -335], [1250, -292], [1480, -292], [1690, -292], [1790, -205], [1805, 0], [1790, 205], [1700, 300], [1480, 335], [1200, 348], [900, 372], [640, 402], [450, 445], [352, 560], [332, 800], [345, 1100], [335, 1350], [325, 1620], [322, 1810], [290, 1930], [200, 2015], [60, 2038], [-100, 2036], [-235, 1995], [-315, 1890], [-332, 1700], [-342, 1500], [-380, 1250], [-420, 1000], [-420, 800], [-410, 600], [-380, 440], [-300, 348]];
+  const pts = [...[268, 200, 130, 60, 0, -60, -130, -200, -268].map(z => [coastX(z) + 11, z]), [-226, -345], [-196, -425], [-120, -466], [0, -462], [200, -432], [450, -400], [720, -380], [1000, -335], [1250, -292], [1480, -292], [1690, -292], [1790, -205], [1805, 0], [1790, 205], [1700, 300], [1480, 335], [1200, 348], [900, 372], [640, 402], [450, 445], [352, 560], [332, 800], [345, 1100], [335, 1350], [325, 1620], [322, 1810], [290, 1930], [200, 2015], [60, 2038], [-100, 2036], [-235, 1995], [-315, 1890], [-332, 1700], [-342, 1500], [-380, 1250], [-420, 1000], [-420, 800], [-410, 600], [-380, 440], [-300, 348]];
   const c = new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], 0, p[1])), true, 'centripetal'), len = c.getLength(), n = Math.round(len / 8), sp = c.getSpacedPoints(n); RAIL.len = len; RAIL.step = len / n;
   for (let i = 0; i < n; i++) { const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); RAIL.S.push({ x: a.x, z: a.z, tx: dx / l, tz: dz / l, l, y: 19, g: 0, gy: 3 + (vnoise(a.x * .004 + 7, a.z * .004 + 3) - .5) * 4 }); }
   for (const [x, z, name] of [[coastX(0) + 10, 0, 'BAY STATION'], [coastX(170) + 11, 170, 'SOUTH SHORE'], [1480, -292, 'DOWNTOWN'], [325, 1620, 'VICE BEACH'], [-420, 800, 'COUNTY HALT']]) { let bi = 0, bd = 1e9; RAIL.S.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; bi = i; } }); RAIL.stations.push({ i: bi, name }); RAIL.stops.push(bi * RAIL.step + 15.2); } }
@@ -682,7 +682,7 @@ for (const k of ['DM', 'DL', 'DC']) placeBlocks(RD[k], 'down'); placeBlocks(RD.B
   for (const x of [-190, -40, 170]) { const F = lotFrame(x, terrainH(x, 1744), 1744, 0); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) F.box(a * 1.1, .9, b * 1.1, .16, 1.8, .16, 0x8a6a48, true); F.box(0, 1.85, 0, 2.8, .14, 2.8, 0xf7f4ec, true); F.box(0, 2.75, -.2, 2.2, 1.7, 2, 0xe8483a, true); F.box(0, 3.68, -.2, 2.6, .14, 2.5, 0xf7f4ec); }
   for (let x = -270; x <= 270; x += 19) if (Math.abs(x - 70) > 8) tree(x + rnd() * 4, 1737 + rnd() * 4, true);
   const F = lotFrame(70, 2, 1815, 0); F.box(0, -.2, 0, 6, .4, 150, 0x8a6a48, true); for (const e of [-1, 1]) { F.box(e * 2.9, .55, 0, .12, .12, 150, 0x6b5138); F.box(e * 2.9, .3, 0, .1, .9, 150, 0x6b5138, true); for (let z = -70; z <= 74; z += 12) F.box(e * 2.5, -5, z, .4, 10, .4, 0x6b5138); } F.box(0, 1.6, 68, 5, 3.2, 6, 0xf7f4ec, true); F.box(0, 3.3, 68, 6, .2, 7, 0xe8483a);
-} placeBlocks(RD.W2, 'ind'); park(-103, 3, 17); park(69, -30, 17); park(-113, -234, 15); park(-113, 236, 15); park(182, 5, 18);
+} placeBlocks(RD.W2, 'ind'); { const pm = (k, z, r) => park((arcX(k, z) + arcX(k + 1, z)) / 2, z, r); pm(0, 3, 17); pm(3, -30, 17); pm(0, -234, 15); pm(0, 236, 15); pm(5, -45, 18); }
 for (const k of ['R3', 'R6', 'B', 'A', 'H', 'HW', 'OD', 'S1', 'PS', 'F5', 'E1', 'D1', 'N0', 'N1a', 'N1b', 'N2', 'C3', 'C5', 'S6', 'S7a', 'S7b', 'S8']) placeHouses(RD[k]);
 for (const r of [RD.R3, RD.HW, RD.R6]) { const e = r.S[r.S.length - 1]; for (const a of [-1.1, 0, 1.1]) { const dx = e.tx * Math.cos(a) - e.tz * Math.sin(a), dz = e.tx * Math.sin(a) + e.tz * Math.cos(a), W = 13, D = 9, x = e.x + dx * (11.4 + 5 + D / 2), z = e.z + dz * (11.4 + 5 + D / 2), yaw = Math.atan2(-dx, -dz); if (!clearOf(x, z, W, D, yaw, 1)) continue; const g = groundTop(x, z, W, D, yaw); if (g.hi - g.lo > 2.6) continue; FOOT.push([x, z, 7]); addPad(x, z, yaw, W, D, (g.lo + g.hi) / 2); const F = lotFrame(x, (g.lo + g.hi) / 2 + .03, z, yaw); F.slope = 0; F.setback = 5; F.W = W; F.D = D; house(F, { gSide: 1, gable: true, fence: true, tree: 1, gap: 3, bin: true, wk: a === 0 ? 2 : 1, shut: true, hedge: true, ac: true, chim: a !== 0 }); } }
 // ---- street furniture: palms and lights on the big roads, power poles on the side streets
