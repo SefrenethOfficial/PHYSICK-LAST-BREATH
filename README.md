@@ -26,3 +26,4 @@ Only credit others models!
 - Escape music (1 to 4 stars): "caffeine rush" by boksed, used with permission
 - Escape music (5 stars and up): "Chase on Fire", a commissioned remix of the chase music from Physick
 - "Awesome Face" (the face of Super Epic Fun Land) by East718, CC-BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), via Wikimedia Commons: https://commons.wikimedia.org/wiki/File:Awesome_Face.svg (tex/face.png; shown on signs, rides and the fountain ball)
+- Sand texture: "Aerial Beach 01" from Poly Haven (https://polyhaven.com/a/aerial_beach_01), CC0
