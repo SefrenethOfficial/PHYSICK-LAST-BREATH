@@ -30,3 +30,5 @@ Only credit others models!
 - Fonts: "Anton" by Vernon Adams and "Barlow Condensed" by Jeremy Tribby, both under the SIL Open Font License 1.1 (https://openfontlicense.org), via Fontsource (fonts/)
 - "Rascal Mini Airboat" by BoatUS Foundation (https://sketchfab.com/boatusfoundation), CC-BY-4.0: https://sketchfab.com/3d-models/rascal-mini-airboat-9059a19d244a424c8bf60a9314743c8e (textures reduced and geometry simplified for the game)
 - "crocodile high quality" by Beerus (https://sketchfab.com/beerusu798), CC-BY-4.0: https://sketchfab.com/3d-models/crocodile-high-quality-a242e4634a234d3fb909c54b2c39d7b8 (textures reduced and geometry simplified for the game)
+- Barrel-carrying music: "Horseless Names", used with permission (sfx/barrel.mp3)
+- Radioactive barrel texture (tex/barrel.jpg) and the three Sisyphus pictures (tex/sis1.jpg, tex/sis2.jpg, tex/sis3.jpg): royalty-free images supplied by the project owner
