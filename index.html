@@ -2646,7 +2646,7 @@ function shopUpdate(dt, hp, look) { // called from the heist update, which owns 
       else { c.rob = Math.max(0, c.rob - dt * 2); if (c.rob <= 0) n.handsUp = 0; } }
     if (c.robCool > 0) c.robCool -= dt; }
   for (const g of GSHOPS) { const dist = Math.hypot(hp.x - g.x, hp.z - g.z); if (g.shut > 0) g.shut -= dt;
-    if (dist < 150 && !g.npc && g.shut <= 0) { const n = spawnNPC(g.post[0], g.post[2], null); n.post = g; n.idleT = 1e9; n.yaw = g.yaw + TUNE.face; g.npc = n; const c = new THREE.Color(g.kind === 'legal' ? 0x4a5a3a : 0x2a2030); n.model.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.lerp(c, .6); } }); }
+    if (dist < 150 && !g.npc && g.shut <= 0) { const n = spawnNPC(g.post[0], g.post[2], null); if (g.fixY) n.rb.setTranslation({ x: g.post[0], y: g.post[1] + .97, z: g.post[2] }, true); n.post = g; n.idleT = 1e9; n.yaw = g.yaw + TUNE.face; g.npc = n; const c = new THREE.Color(g.kind === 'legal' ? 0x4a5a3a : 0x2a2030); n.model.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.lerp(c, .6); } }); }
     else if (dist > 320 && g.npc) { if (!g.npc.gone && !g.npc.dead) removeNPC(g.npc); g.npc = null; }
     if (PL.mode === 'foot' && dist < 12) look(g.pos, 'shop', g, g.kind === 'legal' ? 2.6 : 3.4, .3); }
   if (SHOP.open && (PL.mode !== 'foot' || Math.hypot(hp.x - SHOP.at.pos.x, hp.z - SHOP.at.pos.z) > 5)) closeShop(); }
