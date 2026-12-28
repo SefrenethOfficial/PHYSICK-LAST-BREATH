@@ -32,3 +32,4 @@ Only credit others models!
 - "crocodile high quality" by Beerus (https://sketchfab.com/beerusu798), CC-BY-4.0: https://sketchfab.com/3d-models/crocodile-high-quality-a242e4634a234d3fb909c54b2c39d7b8 (textures reduced and geometry simplified for the game)
 - Barrel-carrying music: "Horseless Names", used with permission (sfx/barrel.mp3)
 - Radioactive barrel texture (tex/barrel.jpg) and the three Sisyphus pictures (tex/sis1.jpg, tex/sis2.jpg, tex/sis3.jpg): royalty-free images supplied by the project owner
+- Water sounds ("Splash big 1", "Splash small 3", "Swirl in the water") by Joseph Sardin, BigSoundBank (https://bigsoundbank.com), CC0 (sfx/splash.mp3, sfx/stroke.mp3, sfx/swim.mp3)
