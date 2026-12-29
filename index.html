@@ -2090,16 +2090,16 @@ function vehicleStep(dt) {
   let Teng = car.dead ? 0 : engineTorque(car.rpm) * P.power * fwdCmd * limiter * cut * (1 - (car.tcCut || 0)); if (fwdCmd < .02 && rpmW > IDLE) Teng = -22 * (car.rpm / 1000); // engine braking
   const Twheel = Teng * ratio * .9 * (car.reverse ? -1 : 1), perWheel = Twheel / driven.length;
   // wheels
-  let totalLoad = 0; const comps = car.wheels.map(w => w.comp);
+  let totalLoad = 0; const comps = car.wheels.map(w => w.comp), flwW = !!car.skin && !!CARTYPES[car.skin.variant].peel; // the Flower drives on water: for its wheels the sea's surface is ground
   for (let i = 0; i < 4; i++) {
     const w = car.wheels[i]; w.steer = w.front ? (w.left ? dL : dR) : 0;
     _p.copy(w.hp).applyQuaternion(_q).add(V3(tr.x, tr.y, tr.z));
     const rayLen = P.restLen + CAR.r + CAR.maxTravel * .0; _ray.origin = { x: _p.x, y: _p.y, z: _p.z }; _ray.dir = { x: -_up.x, y: -_up.y, z: -_up.z };
     const hit = world.castRayAndGetNormal(_ray, rayLen + .02, true, undefined, undefined, undefined, b);
-    const toi = hit ? (hit.timeOfImpact ?? hit.toi) : 1e9;
+    let toi = hit ? (hit.timeOfImpact ?? hit.toi) : 1e9, hn = hit && hit.normal; if (flwW && _up.y > .2 && terrainH(_p.x, _p.z) < SEA_Y - .05) { const ts = Math.max(0, (_p.y - SEA_Y) / _up.y); if (ts < toi) { toi = ts; hn = { x: 0, y: 1, z: 0 }; } }
     w.lastComp = w.comp;
-    if (hit && toi < rayLen) {
-      w.grounded = true; w.comp = clamp(rayLen - toi, 0, CAR.maxTravel + P.restLen); w.n.set(hit.normal.x, hit.normal.y, hit.normal.z); w.cp.copy(_p).addScaledVector(_up, -toi);
+    if (hn && toi < rayLen) {
+      w.grounded = true; w.comp = clamp(rayLen - toi, 0, CAR.maxTravel + P.restLen); w.n.set(hn.x, hn.y, hn.z); w.cp.copy(_p).addScaledVector(_up, -toi);
       // velocity of the wheel hardpoint
       _v.set(av.x, av.y, av.z).cross(_tmp.copy(_p).sub(_com)).add(vel); const vUp = _v.dot(_up);
       let Fs = P.spring * w.comp - P.damper * vUp; if (w.comp > CAR.maxTravel) Fs += (w.comp - CAR.maxTravel) * P.spring * 12 - vUp * 6000; // bump stop
@@ -2134,7 +2134,7 @@ function vehicleStep(dt) {
   const v2 = speed * speed, flw = !!car.skin && !!CARTYPES[car.skin.variant].peel; if (flw && !car.dead && !car.reverse && car.throttle > .05) { const f = V3(0, 0, 1).applyQuaternion(_q), F = P.mass * 9 * car.throttle; b.addForce({ x: f.x * F, y: 0, z: f.z * F }, true); } /* the Flower has no top speed: a push of its own for as long as the throttle is down, past anything its gearbox could give, and no air to slow it */ if (speed > .1 && !flw) { const Fd = .5 * 1.2 * .31 * 2.15 * v2; b.addForce({ x: -vel.x / speed * Fd, y: -vel.y / speed * Fd, z: -vel.z / speed * Fd }, true); }
   const df = P.downforce * .9 * v2; for (const s of [1, -1]) { _p.set(0, 0, s * 1.2).applyQuaternion(_q).add(V3(tr.x, tr.y, tr.z)); b.addForceAtPoint({ x: -_up.x * df / 2, y: -_up.y * df / 2, z: -_up.z * df / 2 }, _p, true); }
   car.grounded = car.wheels.some(w => w.grounded); car.airT = car.grounded ? 0 : car.airT + dt;
-  if (!car.grounded) b.addForce({ x: 0, y: -P.mass * 5, z: 0 }, true); car.afloat = floatBody(b, 1 / 120, Math.sin(WTR.uTime.value * 1.3) * .05);
+  if (!car.grounded) b.addForce({ x: 0, y: -P.mass * 5, z: 0 }, true); car.afloat = flw ? false : floatBody(b, 1 / 120, Math.sin(WTR.uTime.value * 1.3) * .05);
   if (!car.grounded && car.airT > .15 && !car.dead) { const pitch = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), roll = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0); const T = P.mass * 1.6; b.addTorque({ x: _rt.x * -pitch * T + _fw.x * roll * T, y: _rt.y * -pitch * T + _fw.y * roll * T, z: _rt.z * -pitch * T + _fw.z * roll * T }, true); }
 }
 
