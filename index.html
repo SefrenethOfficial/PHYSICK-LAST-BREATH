@@ -2131,7 +2131,7 @@ function vehicleStep(dt) {
     _f.copy(w.fwd).multiplyScalar(Fx).addScaledVector(w.side, Fy); b.addForceAtPoint({ x: _f.x, y: _f.y, z: _f.z }, w.cp, true);
   }
   // aero: drag at the CoM, downforce split front/rear
-  const v2 = speed * speed; if (speed > .1) { const Fd = .5 * 1.2 * .31 * 2.15 * v2; b.addForce({ x: -vel.x / speed * Fd, y: -vel.y / speed * Fd, z: -vel.z / speed * Fd }, true); }
+  const v2 = speed * speed, flw = !!car.skin && !!CARTYPES[car.skin.variant].peel; if (flw && !car.dead && !car.reverse && car.throttle > .05) { const f = V3(0, 0, 1).applyQuaternion(_q), F = P.mass * 9 * car.throttle; b.addForce({ x: f.x * F, y: 0, z: f.z * F }, true); } /* the Flower has no top speed: a push of its own for as long as the throttle is down, past anything its gearbox could give, and no air to slow it */ if (speed > .1 && !flw) { const Fd = .5 * 1.2 * .31 * 2.15 * v2; b.addForce({ x: -vel.x / speed * Fd, y: -vel.y / speed * Fd, z: -vel.z / speed * Fd }, true); }
   const df = P.downforce * .9 * v2; for (const s of [1, -1]) { _p.set(0, 0, s * 1.2).applyQuaternion(_q).add(V3(tr.x, tr.y, tr.z)); b.addForceAtPoint({ x: -_up.x * df / 2, y: -_up.y * df / 2, z: -_up.z * df / 2 }, _p, true); }
   car.grounded = car.wheels.some(w => w.grounded); car.airT = car.grounded ? 0 : car.airT + dt;
   if (!car.grounded) b.addForce({ x: 0, y: -P.mass * 5, z: 0 }, true); car.afloat = floatBody(b, 1 / 120, Math.sin(WTR.uTime.value * 1.3) * .05);
