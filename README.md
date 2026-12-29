@@ -42,6 +42,7 @@ Only credit others models!
 - "Navy Jet Line" by Thisal Pasindu (https://sketchfab.com/Thisal.Pasindu), CC-BY-4.0: https://sketchfab.com/3d-models/navy-jet-line-9ecb3c06d9ff4554b90f1d3683676741 (textures reduced)
 - "1962 Peel P50" by Dave Love (https://sketchfab.com/Tyler_Dave), CC-BY-4.0: https://sketchfab.com/3d-models/1962-peel-p50-64b711d1403a4de0b50c777c5b51cb20 (geometry simplified from 206,000 to 26,000 triangles, textures removed, repainted yellow, face added over the windscreen; it is the Flower in the game)
 - The Flower's song and sounds (sfx/flower.mp3, sfx/flowerlo.mp3, sfx/fcrash.mp3, sfx/fhit.mp3, sfx/fboom.mp3, sfx/fscr1-4.mp3, sfx/frnd1-5.mp3): by Caffeine, used with permission
+- "Vintage radio" by Loïc (https://sketchfab.com/loichuet1), CC-BY-4.0: https://sketchfab.com/3d-models/vintage-radio-e2b64f5031fa45e8be661a89baeae3f0 (textures reduced)
 - Barrel-carrying music: "Horseless Names", used with permission (sfx/barrel.mp3)
 - Radioactive barrel texture (tex/barrel.jpg) and the three Sisyphus pictures (tex/sis1.jpg, tex/sis2.jpg, tex/sis3.jpg): royalty-free images supplied by the project owner
 - Water sounds ("Splash big 1", "Splash small 3", "Swirl in the water") by Joseph Sardin, BigSoundBank (https://bigsoundbank.com), CC0 (sfx/splash.mp3, sfx/stroke.mp3, sfx/swim.mp3)
