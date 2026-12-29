@@ -31,6 +31,15 @@ Only credit others models!
 - "Rascal Mini Airboat" by BoatUS Foundation (https://sketchfab.com/boatusfoundation), CC-BY-4.0: https://sketchfab.com/3d-models/rascal-mini-airboat-9059a19d244a424c8bf60a9314743c8e (textures reduced and geometry simplified for the game)
 - "crocodile high quality" by Beerus (https://sketchfab.com/beerusu798), CC-BY-4.0: https://sketchfab.com/3d-models/crocodile-high-quality-a242e4634a234d3fb909c54b2c39d7b8 (textures reduced and geometry simplified for the game)
 - "Plane" by Noah (https://sketchfab.com/Noaah), CC-BY-4.0: https://sketchfab.com/3d-models/plane-4c3598cd0ba547aeb10a4833d6a36566 (geometry simplified from 923,000 to 28,000 triangles, textures reduced, glass and clearcoat materials simplified for the game)
+- Seven low-poly cars by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky), CC-BY-4.0 (textures reduced, unused maps removed, each stretched to fit the game's wheels; four are recoloured in traffic):
+  - "Phoenix 455 '71 - Low poly model": https://sketchfab.com/3d-models/phoenix-455-71-low-poly-model-955edc733c6d44fabc0ad7c246a15896
+  - "Milano '95 - Low poly model": https://sketchfab.com/3d-models/milano-95-low-poly-model-122a22d210234596ad23623588d0d166
+  - "Asti Stradale '89 - Low poly model": https://sketchfab.com/3d-models/asti-stradale-89-low-poly-model-97b15b067111443ebe05840137b49c65
+  - "Bokaroo '67 - Low poly model": https://sketchfab.com/3d-models/bokaroo-67-low-poly-model-22015d1863d6455aa31cfd738b972c50
+  - "Shvan '92 - Low poly model": https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f
+  - "Shvan '92 Ambulance - Low Poly model": https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484
+  - "Canyon '75 Taxi - Low poly model": https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4
+- "Navy Jet Line" by Thisal Pasindu (https://sketchfab.com/Thisal.Pasindu), CC-BY-4.0: https://sketchfab.com/3d-models/navy-jet-line-9ecb3c06d9ff4554b90f1d3683676741 (textures reduced)
 - Barrel-carrying music: "Horseless Names", used with permission (sfx/barrel.mp3)
 - Radioactive barrel texture (tex/barrel.jpg) and the three Sisyphus pictures (tex/sis1.jpg, tex/sis2.jpg, tex/sis3.jpg): royalty-free images supplied by the project owner
 - Water sounds ("Splash big 1", "Splash small 3", "Swirl in the water") by Joseph Sardin, BigSoundBank (https://bigsoundbank.com), CC0 (sfx/splash.mp3, sfx/stroke.mp3, sfx/swim.mp3)
