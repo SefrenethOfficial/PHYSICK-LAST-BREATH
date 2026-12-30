@@ -55,6 +55,7 @@ Only credit others models!
 - "Pub counter" by chris_models (https://sketchfab.com/chris_models), CC-BY-4.0: https://sketchfab.com/3d-models/pub-counter-e3fe5390541649a0bb4dee299e3b07e7 (textures reduced; resized)
 - "Beach Umbrella" by stealth86 (https://sketchfab.com/stealth86), CC-BY-4.0: https://sketchfab.com/3d-models/beach-umbrella-1014ad7c8a4c4aa8ba5e88fc6151aa4f (textures reduced; resized)
 - "Sunchair" by hotdoghans (https://sketchfab.com/hotdoghans), CC-BY-4.0: https://sketchfab.com/3d-models/sunchair-c2c86c8f882d46abb01d06ddf9d1d7a8 (textures reduced; resized)
+- "Quad Bike 3d" by Tech developers (https://sketchfab.com/Deepu.Dra), CC-BY-4.0: https://sketchfab.com/3d-models/quad-bike-3d-aa9d465112c8419a832f204e0d97fa52 (textures reduced; resized; material made less metallic)
 - "FPS Arms gloved" by DJMaesen (https://sketchfab.com/bumstrum), CC-BY-NC-4.0 (non-commercial use only): https://sketchfab.com/3d-models/fps-arms-gloved-e0f2e2fa252f4cf1bba7cffc9a14b14a (material converted; textures reduced; resized; posed in code)
 - "grenade" by hsevencg (https://sketchfab.com/hsevencg), CC-BY-4.0: https://sketchfab.com/3d-models/grenade-83d12630c851471788ffc8ad920552bc (simplified; textures reduced; resized)
 - "Golden Gun" by Santiago Andrés Ruiz (https://sketchfab.com/Santiago2314), CC-BY-4.0: https://sketchfab.com/3d-models/golden-gun-a146f0579b47438c86e79df2f5696f96 (textures reduced; resized; tinted)
