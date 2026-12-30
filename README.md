@@ -48,6 +48,9 @@ Only credit others models!
 - "Gas Pump" by Polysprite (https://sketchfab.com/polysprite), CC-BY-4.0: https://sketchfab.com/3d-models/gas-pump-07f04ecaf89642dbad604c469e4dada9 (resized)
 - "Flat Portal - Teleportation Pad" by Kim.David.Hauser (https://sketchfab.com/Kim.David.Hauser), CC-BY-4.0: https://sketchfab.com/3d-models/flat-portal-teleportation-pad-60589b864006437daba8acdf8df62c28 (resized)
 - "FPS Arms gloved" by DJMaesen (https://sketchfab.com/bumstrum), CC-BY-NC-4.0 (non-commercial use only): https://sketchfab.com/3d-models/fps-arms-gloved-e0f2e2fa252f4cf1bba7cffc9a14b14a (textures reduced; resized; posed in code)
+- "grenade" by hsevencg (https://sketchfab.com/hsevencg), CC-BY-4.0: https://sketchfab.com/3d-models/grenade-83d12630c851471788ffc8ad920552bc (simplified; textures reduced; resized)
+- "Golden Gun" by Santiago Andrés Ruiz (https://sketchfab.com/Santiago2314), CC-BY-4.0: https://sketchfab.com/3d-models/golden-gun-a146f0579b47438c86e79df2f5696f96 (textures reduced; resized; tinted)
+- "RPG-7" by Tactical_Gamer (https://sketchfab.com/Tactical_Beard), CC-BY-4.0: https://sketchfab.com/3d-models/rpg-7-01c0fa7bb9e0439cac27264b3119a3fd (textures reduced; resized)
 - Barrel-carrying music: "Horseless Names", used with permission (sfx/barrel.mp3)
 - Radioactive barrel texture (tex/barrel.jpg) and the three Sisyphus pictures (tex/sis1.jpg, tex/sis2.jpg, tex/sis3.jpg): royalty-free images supplied by the project owner
 - Water sounds ("Splash big 1", "Splash small 3", "Swirl in the water") by Joseph Sardin, BigSoundBank (https://bigsoundbank.com), CC0 (sfx/splash.mp3, sfx/stroke.mp3, sfx/swim.mp3)
