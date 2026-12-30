@@ -28,6 +28,7 @@ Only credit others models!
 - "Awesome Face" (the face of Super Epic Fun Land) by East718, CC-BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), via Wikimedia Commons: https://commons.wikimedia.org/wiki/File:Awesome_Face.svg (tex/face.png; shown on signs, rides and the fountain ball)
 - Sand texture: "Aerial Beach 01" from Poly Haven (https://polyhaven.com/a/aerial_beach_01), CC0
 - Fonts: "Anton" by Vernon Adams and "Barlow Condensed" by Jeremy Tribby, both under the SIL Open Font License 1.1 (https://openfontlicense.org), via Fontsource (fonts/)
+- Fonts: "Permanent Marker" by Font Diner and "Special Elite" by Astigmatic, both under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0), via Fontsource (fonts/)
 - "Rascal Mini Airboat" by BoatUS Foundation (https://sketchfab.com/boatusfoundation), CC-BY-4.0: https://sketchfab.com/3d-models/rascal-mini-airboat-9059a19d244a424c8bf60a9314743c8e (textures reduced and geometry simplified for the game)
 - "crocodile high quality" by Beerus (https://sketchfab.com/beerusu798), CC-BY-4.0: https://sketchfab.com/3d-models/crocodile-high-quality-a242e4634a234d3fb909c54b2c39d7b8 (textures reduced and geometry simplified for the game)
 - "Plane" by Noah (https://sketchfab.com/Noaah), CC-BY-4.0: https://sketchfab.com/3d-models/plane-4c3598cd0ba547aeb10a4833d6a36566 (geometry simplified from 923,000 to 28,000 triangles, textures reduced, glass and clearcoat materials simplified for the game)
