@@ -83,6 +83,7 @@ Only credit others models!
 - "Metal bucket" by Kozlov Maksim (https://sketchfab.com/kozlovchik), CC-BY-4.0: https://sketchfab.com/3d-models/metal-bucket-0a7a3ccfdb624369b54dc7e06a5f2486 (textures reduced; resized)
 - "PSX-Inspired Crate" by Company0fWolves (https://sketchfab.com/Company0fWolves), CC-BY-4.0: https://sketchfab.com/3d-models/psx-inspired-crate-2f0af73d6d734669b486b9d8a90cf23e (textures reduced; resized)
 - "Triple Door Commercial Refrigerator" by MisaelJ (https://sketchfab.com/MisaelJ), CC-BY-4.0: https://sketchfab.com/3d-models/triple-door-commercial-refrigerator-c063f19372ab4056813767f9b680a69d (textures reduced; resized)
+- "Metal road billboard single sided" by Frice (https://sketchfab.com/Frice), CC-BY-4.0: https://sketchfab.com/3d-models/metal-road-billboard-single-sided-6534d76c592d4a0da374d3861e2d506a (textures reduced; its sign panels hidden so a picture can hang there)
 - "FPS Arms gloved" by DJMaesen (https://sketchfab.com/bumstrum), CC-BY-NC-4.0 (non-commercial use only): https://sketchfab.com/3d-models/fps-arms-gloved-e0f2e2fa252f4cf1bba7cffc9a14b14a (material converted; textures reduced; resized; posed in code)
 - "grenade" by hsevencg (https://sketchfab.com/hsevencg), CC-BY-4.0: https://sketchfab.com/3d-models/grenade-83d12630c851471788ffc8ad920552bc (simplified; textures reduced; resized)
 - "Golden Gun" by Santiago Andrés Ruiz (https://sketchfab.com/Santiago2314), CC-BY-4.0: https://sketchfab.com/3d-models/golden-gun-a146f0579b47438c86e79df2f5696f96 (textures reduced; resized; tinted)
