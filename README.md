@@ -29,6 +29,7 @@ Only credit others models!
 - Sand texture: "Aerial Beach 01" from Poly Haven (https://polyhaven.com/a/aerial_beach_01), CC0
 - Fonts: "Anton" by Vernon Adams and "Barlow Condensed" by Jeremy Tribby, both under the SIL Open Font License 1.1 (https://openfontlicense.org), via Fontsource (fonts/)
 - Fonts: "Permanent Marker" by Font Diner and "Special Elite" by Astigmatic, both under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0), via Fontsource (fonts/)
+- Fonts for the shop signs: "Pacifico", "Lobster", "Righteous", "Monoton", "Playfair Display", "Black Ops One", "Bungee" and "Limelight", each by its own designers under the SIL Open Font License 1.1 (https://openfontlicense.org), and "Luckiest Guy" under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0), all via Fontsource (fonts/)
 - "Rascal Mini Airboat" by BoatUS Foundation (https://sketchfab.com/boatusfoundation), CC-BY-4.0: https://sketchfab.com/3d-models/rascal-mini-airboat-9059a19d244a424c8bf60a9314743c8e (textures reduced and geometry simplified for the game)
 - "crocodile high quality" by Beerus (https://sketchfab.com/beerusu798), CC-BY-4.0: https://sketchfab.com/3d-models/crocodile-high-quality-a242e4634a234d3fb909c54b2c39d7b8 (textures reduced and geometry simplified for the game)
 - "Plane" by Noah (https://sketchfab.com/Noaah), CC-BY-4.0: https://sketchfab.com/3d-models/plane-4c3598cd0ba547aeb10a4833d6a36566 (geometry simplified from 923,000 to 28,000 triangles, textures reduced, glass and clearcoat materials simplified for the game)
