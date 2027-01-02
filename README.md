@@ -116,3 +116,9 @@ Only credit others models!
 - Radioactive barrel texture (tex/barrel.jpg) and the three Sisyphus pictures (tex/sis1.jpg, tex/sis2.jpg, tex/sis3.jpg): royalty-free images supplied by the project owner
 - Water sounds ("Splash big 1", "Splash small 3", "Swirl in the water") by Joseph Sardin, BigSoundBank (https://bigsoundbank.com), CC0 (sfx/splash.mp3, sfx/stroke.mp3, sfx/swim.mp3)
 - Crash sound (sfx/crash.mp3): "Car crash sound effect" by jpger, royalty-free, supplied by the project owner
+- "Sakura Tree 01 - Low Poly Model" by thejogoss9 (https://sketchfab.com/thejogoss9), CC-BY-4.0: https://sketchfab.com/3d-models/147ae7d0d332456a99ec6195e9b0cd4f
+- "sakura" by dimal965 (https://sketchfab.com/dimal965), CC-BY-4.0: https://sketchfab.com/3d-models/c562e993e5ba411f8edd4b65ef0069d0
+- "Chinese Lantern" by Batuhan13 (https://sketchfab.com/Batuhan13), CC-BY-4.0: https://sketchfab.com/3d-models/0fc4dbf7122141828c16bae9025ce47c
+- "Lion-dog (Komainu, from Hanazono Shrine)" by FFT_kedar (https://sketchfab.com/FFT_kedar), CC-BY-4.0: https://sketchfab.com/3d-models/eeed915e737b49f4b70a82921c2726b4
+- "Pagoda - Low Poly" by calebcram (https://sketchfab.com/calebcram), CC-BY-4.0: https://sketchfab.com/3d-models/cca208b168094c6c95014d9f5cfdc280
+- "Japanese Stone Lantern" by sahirvirmani (https://sketchfab.com/sahirvirmani), CC-BY-4.0: https://sketchfab.com/3d-models/e0417d1e05984727a50f9ab1451d162d
